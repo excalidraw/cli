@@ -36,7 +36,7 @@ EXAMPLES
   $ excalidraw mcp instructions
   $ excalidraw mcp tools --output table
   $ excalidraw mcp schema create_mermaid_diagram
-  $ excalidraw mcp call create_mermaid_diagram --args '{"newScene":{"name":"Login flow","collectionId":"private"},"definition":"flowchart LR\\n  A[Visit] --> B[Sign in]"}'
+  $ excalidraw mcp call create_mermaid_diagram --args '{"newScene":{"name":"Login flow","collectionId":"private"},"mermaid":"flowchart LR\\n  A[Visit] --> B[Sign in]"}'
   $ excalidraw mcp call take_screenshot --args '{"sceneId":"<sceneId>"}' --out scene.png
 
 NOTES
