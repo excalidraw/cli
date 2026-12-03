@@ -249,7 +249,8 @@ function mirrorProblem(entry: string) {
 }
 
 export const RenderOptionsSchema = ImageOptionsSchema.extend({
-  format: ImageFormatSchema.optional(),
+  // excalidraw writes the scene with its element skeletons converted, instead of an image
+  format: z.enum([...ImageFormatSchema.options, "excalidraw"]).optional(),
   frameId: z.string().min(1).optional(),
   allFrames: z.boolean().default(false),
 })
@@ -258,6 +259,9 @@ export const RenderOptionsSchema = ImageOptionsSchema.extend({
   })
   .refine((value) => !(value.allFrames && value.out === "-"), {
     message: "--all-frames writes one file per frame; pass a directory to --out.",
+  })
+  .refine((value) => !(value.format === "excalidraw" && (value.allFrames || value.frameId !== undefined)), {
+    message: "--format excalidraw writes the whole scene; leave out --frame-id and --all-frames.",
   });
 
 export type RenderOptions = z.infer<typeof RenderOptionsSchema>;
@@ -273,7 +277,10 @@ export const MermaidOptionsSchema = ImageOptionsSchema.extend({
   title: z.string().max(120).optional(),
 });
 
-export const CheckOptionsSchema = ImageOptionsSchema.pick({ browserPath: true, timeout: true, fontsUrl: true }).extend({
+/** The browser options of render, for commands that start a browser only for element skeletons. */
+export const BrowserOptionsSchema = ImageOptionsSchema.pick({ browserPath: true, timeout: true, fontsUrl: true });
+
+export const CheckOptionsSchema = BrowserOptionsSchema.extend({
   frameId: z.string().min(1).optional(),
   elementIds: z
     .string()

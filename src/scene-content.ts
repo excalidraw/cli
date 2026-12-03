@@ -1,7 +1,8 @@
 import { z } from "zod/v4";
 import { ApiError, apiPath } from "./client.js";
 import { readJsonFile, STDIO_PATH } from "./io.js";
-import { JsonObjectSchema } from "./schemas.js";
+import { isSkeletonElement } from "./layout/api.js";
+import { BrowserOptionsSchema, JsonObjectSchema, parseOptions } from "./schemas.js";
 
 import type { PublicApiClient } from "./client.js";
 
@@ -78,7 +79,53 @@ export async function createScene(
 
 /** Reads a complete replacement for a scene's content, filling in missing export fields. */
 export async function readFullContent(file: string) {
-  return checkFullContent(file, await readJsonFile(file), ", so the scene was not changed");
+  return convertSkeletons(checkFullContent(file, await readJsonFile(file), ", so the scene was not changed"));
+}
+
+/**
+ * Reads partial content to merge into a scene. Element skeletons in it are converted with the
+ * scene's current elements at hand (`readExisting`), so they can bind to and refer to them.
+ */
+export async function readPartialContent(file: string, readExisting: () => Promise<unknown>) {
+  const content = checkContent(
+    file,
+    await readJsonFile(file),
+    PartialContentSchema,
+    "valid partial scene content",
+    ", so the scene was not changed",
+  );
+  if (!hasSkeletons(content)) {
+    return content;
+  }
+  const existing = z.object({ elements: z.array(z.unknown()) }).loose().parse(await readExisting());
+  return convertSkeletons(content, existing.elements);
+}
+
+const hasSkeletons = (content: unknown) =>
+  Array.isArray((content as { elements?: unknown }).elements) &&
+  (content as { elements: unknown[] }).elements.some(isSkeletonElement);
+
+/**
+ * The content with its element skeletons (see isSkeletonElement) converted into finished
+ * elements in a browser, as `render` does. Content without skeletons is returned as it is, without
+ * starting a browser.
+ */
+async function convertSkeletons(content: unknown, existing: unknown[] = []) {
+  if (!hasSkeletons(content)) {
+    return content;
+  }
+  const { convertScene } = await import("./render.js");
+  const options = parseOptions(BrowserOptionsSchema, {
+    browserPath: process.env.EXCALIDRAW_BROWSER_PATH,
+    fontsUrl: process.env.EXCALIDRAW_FONTS_URL,
+  });
+  const { result, warning } = await convertScene(content, { ...options, existing });
+  for (const message of [...result.warnings.map((item) => item.message), warning]) {
+    if (message) {
+      process.stderr.write(`${message}\n`);
+    }
+  }
+  return result.scene;
 }
 
 /**
@@ -90,12 +137,14 @@ async function readInitialContent(file: string) {
   const consequence = ", so no scene was created";
 
   if (z.object({ type: z.literal("excalidraw") }).safeParse(content).success) {
-    return { method: "PUT", body: checkFullContent(file, content, consequence) };
+    return { method: "PUT", body: await convertSkeletons(checkFullContent(file, content, consequence)) };
   }
 
   return {
     method: "PATCH",
-    body: checkContent(file, content, PartialContentSchema, "valid partial scene content", consequence),
+    body: await convertSkeletons(
+      checkContent(file, content, PartialContentSchema, "valid partial scene content", consequence),
+    ),
   };
 }
 

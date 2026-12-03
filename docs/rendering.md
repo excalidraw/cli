@@ -11,6 +11,8 @@ excalidraw scenes render <sceneId> --frame-id <frameId> --out frame.png
 
 The format follows the `--out` extension, `.png` or `.svg`, or `--format`. SVGs embed the fonts their text uses, cut down to the characters it needs, so they look the same wherever they're opened.
 
+The file can describe elements as skeletons, as the Excalidraw+ MCP takes them: shapes with a `label`, arrows that name the shapes they connect. They're converted first; see [Element skeletons](scene-content.md#element-skeletons). `render` with an `.excalidraw` or `.json` `--out` (or `--format excalidraw`) writes the converted scene instead of an image.
+
 `--all-frames` renders each frame to its own file, for example a deck's slides. Files are numbered in presentation order and named after their frames, and the command prints them as JSON:
 
 ```bash
@@ -30,7 +32,7 @@ Rendering uses a browser that's already installed: Chrome, Edge or Chromium, or 
 | Option | Default | Notes |
 | --- | --- | --- |
 | `--out <file>` | required | File path, or `-` for stdout. A directory with `--all-frames`. |
-| `--format <png\|svg>` | `--out` extension, else `png` | |
+| `--format <png\|svg\|excalidraw>` | `--out` extension, else `png` | `excalidraw` writes the scene with its skeletons converted; `render` only. |
 | `--frame-id <id>` | | Render just this frame. |
 | `--all-frames` | off | Render each frame to its own file in the `--out` directory. |
 | `--scale <n>` | `1` | Resolution multiplier, up to 16. |

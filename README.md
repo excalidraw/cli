@@ -27,7 +27,7 @@ Render Excalidraw drawings and Mermaid diagrams from your terminal, free and wit
 - 🩺 **Layout check**: `excalidraw check` finds text that doesn't fit, arrows through shapes and other layout problems, as the Excalidraw+ MCP reports them.
 - 🔒 **Runs locally**: uses the browser you already have. Nothing is uploaded, no account needed.
 - ☁️ **Excalidraw+ workspace**: log in with your browser, then manage scenes, collections, share links, presentations, members and audit logs.
-- 🤖 **Made for scripts and AI agents**: JSON output, stdin and stdout, and `EXCALIDRAW_API_KEY`.
+- 🤖 **Made for scripts and AI agents**: JSON output, stdin and stdout, `EXCALIDRAW_API_KEY`, and scenes written as short element skeletons, converted as the Excalidraw+ MCP does.
 - ✏️ **Excalidraw+ MCP tools, no setup**: `excalidraw mcp` gives agents the drawing tools (diagrams, charts, slides, screenshots) through the CLI's login.
 
 ## Install

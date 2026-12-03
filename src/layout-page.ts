@@ -1,6 +1,7 @@
 import type {
   CheckSceneOptions,
   CheckSceneResult,
+  ConvertSkeletonsResult,
   MermaidDiagramOptions,
   MermaidDiagramResult,
 } from "./layout/api.js";
@@ -11,6 +12,7 @@ import type {
 type LayoutModule = {
   convertMermaidDiagram: (definition: string, options: MermaidDiagramOptions) => Promise<MermaidDiagramResult>;
   checkScene: (elements: unknown[], options: CheckSceneOptions) => CheckSceneResult;
+  convertSceneElements: (elements: unknown[], existing?: unknown[]) => ConvertSkeletonsResult;
 };
 
 /**
@@ -77,4 +79,39 @@ export async function checkSceneInBrowser({
     });
   }
   return checkScene(elements, options);
+}
+
+/**
+ * Converts the element skeletons in `elements` as the Excalidraw+ MCP's edit_scene_content adds
+ * them; `existing` are the elements of the scene they go into, which they can refer to.
+ */
+export async function convertSkeletonsInBrowser({
+  elements,
+  existing,
+  layoutUrl,
+  rendererUrl,
+}: {
+  elements: unknown[];
+  existing: unknown[];
+  layoutUrl: string;
+  rendererUrl: string;
+}) {
+  const { convertSceneElements } = (await import(layoutUrl)) as LayoutModule;
+  const { exportToCanvas } = (await import(rendererUrl)) as typeof import("@excalidraw/utils/export");
+
+  const first = convertSceneElements(elements, existing);
+  if ("error" in first) {
+    return first;
+  }
+  // Labels are measured to size their shapes: load their fonts, then convert again (see
+  // convertMermaidInBrowser)
+  const texts = first.elements.filter((element) => (element as { type?: unknown }).type === "text");
+  if (texts.length === 0) {
+    return first;
+  }
+  await exportToCanvas({
+    data: { elements: texts as never, files: {}, appState: {} },
+    config: { getDimensions: () => ({ width: 1, height: 1, scale: 1 }) },
+  });
+  return convertSceneElements(elements, existing);
 }

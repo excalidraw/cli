@@ -5,7 +5,8 @@ import { z } from "zod/v4";
 import { findBrowser } from "./browser.js";
 import { createFontLoader } from "./fonts.js";
 import { PROXY_VARIABLE } from "./http.js";
-import { checkSceneInBrowser, convertMermaidInBrowser } from "./layout-page.js";
+import { checkSceneInBrowser, convertMermaidInBrowser, convertSkeletonsInBrowser } from "./layout-page.js";
+import { isSkeletonElement } from "./layout/api.js";
 import { renderInBrowser, waitForEveryFontFace } from "./render-page.js";
 
 import type { Page, Route } from "playwright-core";
@@ -338,11 +339,20 @@ export async function renderScene(
   options: ImageOptions & { format: RenderFormat; frameId?: string; allFrames?: boolean },
   onImage: (image: RenderedImage, index: number, count: number) => Promise<void>,
 ) {
-  const scene = prepareScene(input);
-  const frames = options.allFrames
-    ? orderedFrames(scene)
-    : [options.frameId === undefined ? null : findFrame(scene, options.frameId)];
+  const framesOf = (scene: RenderScene) =>
+    options.allFrames ? orderedFrames(scene) : [options.frameId === undefined ? null : findFrame(scene, options.frameId)];
+  // A finished scene is checked before the browser starts; one with skeletons once they're converted
+  const ready = hasSkeletons(input) ? undefined : prepareScene(input);
+  const readyFrames = ready && framesOf(ready);
+  let warnings: SkeletonWarning[] = [];
   const { warning } = await withRenderPage(options, async ({ page, restartDeadline }) => {
+    let scene = ready;
+    if (!scene) {
+      const converted = await convertSkeletonsInPage(page, input);
+      warnings = converted.warnings;
+      scene = prepareScene(converted.scene);
+    }
+    const frames = readyFrames ?? framesOf(scene);
     for (const [index, frame] of frames.entries()) {
       if (index > 0) {
         restartDeadline();
@@ -350,7 +360,45 @@ export async function renderScene(
       await onImage(await renderInPage(page, scene, frame, options.format, options), index, frames.length);
     }
   });
-  return { warning };
+  return { warning, warnings };
+}
+
+const SkeletonSceneSchema = z
+  .object({
+    elements: z.array(z.record(z.string(), z.unknown())),
+  })
+  .loose();
+
+export type SkeletonWarning = { type: string; message: string };
+
+/** Whether the scene has element skeletons to convert (see isSkeletonElement). */
+export function hasSkeletons(input: unknown) {
+  const scene = SkeletonSceneSchema.safeParse(input);
+  return scene.success && scene.data.elements.some(isSkeletonElement);
+}
+
+/**
+ * The scene with its element skeletons converted into finished elements, as the Excalidraw+ MCP's
+ * edit_scene_content adds them. With `existing`, the elements of the scene they go into, which they
+ * can refer to, the scene keeps only what's new or changed.
+ */
+async function convertSkeletonsInPage(page: Page, input: unknown, existing: unknown[] = []) {
+  const scene = SkeletonSceneSchema.parse(input);
+  const converted = await page.evaluate(convertSkeletonsInBrowser, {
+    elements: scene.elements,
+    existing,
+    layoutUrl: LAYOUT_URL,
+    rendererUrl: RENDERER_URL,
+  });
+  if ("error" in converted) {
+    throw new Error(converted.error);
+  }
+  return { scene: { ...scene, elements: converted.elements }, warnings: converted.warnings };
+}
+
+/** Converts a scene's element skeletons in a browser page (see convertSkeletonsInPage). */
+export async function convertScene(input: unknown, options: BrowserOptions & { existing?: unknown[] }) {
+  return withRenderPage(options, ({ page }) => convertSkeletonsInPage(page, input, options.existing));
 }
 
 export type MermaidOptions = BrowserOptions & MermaidDiagramOptions;
@@ -400,12 +448,18 @@ export async function convertMermaid(
  * measures the text with the fonts it's drawn in.
  */
 export async function checkScene(input: unknown, options: BrowserOptions & CheckSceneOptions) {
-  const scene = SceneSchema.parse(input);
-  if (options.frameId !== undefined) {
-    findFrame({ elements: scene.elements.filter((element) => !element.isDeleted), appState: {}, files: {} }, options.frameId);
-  }
-  return withRenderPage(options, ({ page }) =>
-    page.evaluate(checkSceneInBrowser, {
+  const validate = (input: unknown) => {
+    const scene = SceneSchema.parse(input);
+    if (options.frameId !== undefined) {
+      findFrame({ elements: scene.elements.filter((element) => !element.isDeleted), appState: {}, files: {} }, options.frameId);
+    }
+    return scene;
+  };
+  const ready = hasSkeletons(input) ? undefined : validate(input);
+  return withRenderPage(options, async ({ page }) => {
+    const converted = ready ? undefined : await convertSkeletonsInPage(page, input);
+    const scene = ready ?? validate(converted!.scene);
+    const result = await page.evaluate(checkSceneInBrowser, {
       elements: scene.elements,
       options: {
         elementIds: options.elementIds,
@@ -415,6 +469,7 @@ export async function checkScene(input: unknown, options: BrowserOptions & Check
       },
       layoutUrl: LAYOUT_URL,
       rendererUrl: RENDERER_URL,
-    }),
-  );
+    });
+    return { ...result, warnings: converted?.warnings ?? [] };
+  });
 }

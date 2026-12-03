@@ -62,7 +62,7 @@ function withRenderOptions(command: Command) {
           "--out <file>",
           "write the image to a file (overwrites), - for stdout, or a directory with --all-frames",
         )
-        .option("--format <format>", "png or svg; defaults to the --out extension, else png")
+        .option("--format <format>", "png or svg (or excalidraw, for render); defaults to the --out extension, else png")
         .option("--frame-id <id>", "render just this frame, clipped to its bounds")
         .option("--all-frames", "render each frame to its own file in the --out directory"),
     ),
@@ -85,14 +85,31 @@ function checkStdout(out: string, format: string) {
   }
 }
 
-function parseRenderOptions(options: unknown) {
+/** The render options, with the format to write; `scene` allows excalidraw, the converted scene. */
+function parseRenderOptions(options: unknown, { scene = false } = {}) {
   const parsed = parseOptions(RenderOptionsSchema, options);
+  if (parsed.format === "excalidraw" && !scene) {
+    throw new Error("--format: use png or svg. To save a workspace scene, use \"excalidraw scenes content get\".");
+  }
+  const extension = extname(parsed.out).slice(1).toLowerCase();
   // A directory such as "slides.svg/" names no format; only --format does.
   const format = parsed.allFrames
     ? (parsed.format ?? "png")
-    : outputFormat<RenderFormat>(parsed.out, parsed.format, ["png", "svg"], "png");
+    : outputFormat<RenderFormat | "excalidraw">(
+        parsed.out,
+        parsed.format ?? (scene && extension === "json" ? "excalidraw" : undefined),
+        scene ? ["png", "svg", "excalidraw"] : ["png", "svg"],
+        "png",
+      );
   checkStdout(parsed.out, format);
   return { ...parsed, format };
+}
+
+/** Prints what was done differently than a file's element skeletons asked, to stderr. */
+function warnAll(warnings: readonly { message: string }[]) {
+  for (const { message } of warnings) {
+    warn(message);
+  }
 }
 
 function warn(warning: string | undefined) {
@@ -120,7 +137,7 @@ function frameFileName(image: RenderedImage, index: number, count: number, forma
 async function renderToOutput(
   command: Command,
   scene: unknown,
-  options: RenderOptions & { format: RenderFormat },
+  options: Omit<RenderOptions, "format"> & { format: RenderFormat },
   summary: Record<string, unknown> = {},
 ) {
   const { renderScene } = await import("../render.js");
@@ -132,7 +149,7 @@ async function renderToOutput(
     // directory is made then too, after the scene and its frames passed validation.
     const frames: Record<string, unknown>[] = [];
     const warnings = new Set<string>();
-    const { warning } = await renderScene(scene, options, async (image, index, count) => {
+    const { warning, warnings: skeletonWarnings } = await renderScene(scene, options, async (image, index, count) => {
       if (image.warning) {
         warnings.add(image.warning);
       }
@@ -149,6 +166,7 @@ async function renderToOutput(
         height: image.height,
       });
     });
+    warnAll(skeletonWarnings);
     warnings.forEach(warn);
     warn(warning);
     emitOutput(command, { ...summary, mimeType, frames });
@@ -156,10 +174,11 @@ async function renderToOutput(
   }
 
   let rendered: RenderedImage | undefined;
-  const { warning } = await renderScene(scene, options, async (image) => {
+  const { warning, warnings } = await renderScene(scene, options, async (image) => {
     rendered = image;
   });
   const image = rendered!;
+  warnAll(warnings);
   warn(image.warning);
   warn(warning);
   await writeOutputFile(options.out, image.data);
@@ -192,9 +211,11 @@ EXAMPLES
   $ excalidraw render deck.excalidraw --all-frames --out slides/
   $ cat drawing.excalidraw | excalidraw render - --out drawing.png
   $ node generate-scene.js | excalidraw render - --out - > drawing.png
+  $ excalidraw render skeletons.json --out drawing.excalidraw
 
 NOTES
   Uses an installed Chrome, Chromium, Edge or Firefox. Nothing is uploaded.
+  Elements can be skeletons, as the Excalidraw+ MCP takes them: shapes with a label, arrows with start and end. They're converted first; an .excalidraw or .json --out writes the converted scene.
 ${FORMAT_NOTE}
 ${FRAMES_NOTE}
 ${STDOUT_NOTE}
@@ -202,10 +223,33 @@ ${RENDERING_DOCS}
 `,
     )
     .action(async (file: string, options, command: Command) => {
-      const parsed = parseRenderOptions(options);
+      const parsed = parseRenderOptions(options, { scene: true });
       getOutputOptions(command.optsWithGlobals());
-      await renderToOutput(command, await readJsonFile(file), parsed);
+      const scene = await readJsonFile(file);
+      if (parsed.format === "excalidraw") {
+        await convertToOutput(command, scene, parsed);
+        return;
+      }
+      await renderToOutput(command, scene, { ...parsed, format: parsed.format });
     });
+}
+
+/** Writes the scene with its element skeletons converted, as `render --out scene.excalidraw` does. */
+async function convertToOutput(command: Command, input: unknown, options: RenderOptions) {
+  const { convertScene, hasSkeletons } = await import("../render.js");
+  let scene = input;
+  if (hasSkeletons(input)) {
+    const { result, warning } = await convertScene(input, options);
+    warnAll(result.warnings);
+    warn(warning);
+    scene = result.scene;
+  }
+  const filled = { type: "excalidraw", version: 2, source: "https://github.com/excalidraw/cli", ...(scene as object) };
+  await writeOutputFile(options.out, filled);
+  if (options.out !== STDIO_PATH) {
+    const elements = (filled as { elements?: unknown[] }).elements?.length ?? 0;
+    emitOutput(command, { path: resolve(options.out), mimeType: MIME_TYPES.excalidraw, elements });
+  }
 }
 
 export function registerSceneRenderCommand(scenes: Command) {
@@ -235,12 +279,15 @@ ${RENDERING_DOCS}
     )
     .action(async (sceneId: string, options, command: Command) => {
       const parsed = parseRenderOptions(options);
+      if (parsed.format === "excalidraw") {
+        throw new Error("--format: use png or svg.");
+      }
       const scene = await getClient(command).request(
         "GET",
         apiPath`/scenes/${sceneId}/content`,
         { raw: false },
       );
-      await renderToOutput(command, scene, parsed, { sceneId });
+      await renderToOutput(command, scene, { ...parsed, format: parsed.format }, { sceneId });
     });
 }
 
@@ -362,8 +409,9 @@ NOTES
       const scene = await readJsonFile(file);
       const { checkScene } = await import("../render.js");
       const { result, warning } = await checkScene(scene, parsed);
+      warnAll(result.warnings);
       warn(warning);
-      emitOutput(command, result);
+      emitOutput(command, { issues: result.issues, total: result.total });
       const failing = result.issues.filter(
         (issue) => issue.severity === "error" || (parsed.strict && issue.type !== "check_incomplete"),
       );

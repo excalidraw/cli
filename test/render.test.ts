@@ -939,6 +939,88 @@ test("check reports layout problems with their elements and fixes, and fails on 
   assert.deepEqual(JSON.parse((await runCli(["check", out, "--strict"])).stdout), { issues: [], total: 0 });
 });
 
+test("element skeletons are converted as the Excalidraw+ MCP adds them, for render, check and scene uploads", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "excalidraw-skeletons-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  type Element = { id: string; type: string; version: number; text?: string; containerId?: string | null; width: number; height: number; index?: string } & Record<string, any>;
+  const skeletons = {
+    elements: [
+      { type: "rectangle", id: "api", x: 0, y: 0, width: 120, height: 50, label: { text: "API" } },
+      { type: "circle", id: "db", x: 360, y: 0, width: 140, height: 70, label: "Data" },
+      { type: "arrow", x: 130, y: 25, points: [[0, 0], [220, 0]], start: { id: "api" }, end: { id: "db" }, label: { text: "SQL" } },
+    ],
+  };
+
+  // render --out .excalidraw writes the converted scene; corrections go to stderr.
+  const out = join(directory, "scene.excalidraw");
+  const converted = await runCli(["render", "-", "--out", out], skeletons);
+  assert.match(converted.stderr, /elements\[1\] was corrected: type "circle" is "ellipse"; label must be an object/);
+  const scene = JSON.parse(await readFile(out, "utf8")) as { type: string; elements: Element[] };
+  assert.equal(scene.type, "excalidraw");
+  const byId = new Map(scene.elements.map((element) => [element.id, element]));
+  // The ids the file gave are kept, labels are bound text, and the arrow binds both shapes, which list it.
+  assert.equal(byId.get("api")?.type, "rectangle");
+  assert.equal(byId.get("db")?.type, "ellipse");
+  const label = scene.elements.find((element) => element.text === "API")!;
+  assert.equal(label.containerId, "api");
+  const arrow = scene.elements.find((element) => element.type === "arrow")!;
+  assert.deepEqual([arrow.startBinding.elementId, arrow.endBinding.elementId], ["api", "db"]);
+  assert.ok(byId.get("db")!.boundElements.some((bound: { id: string }) => bound.id === arrow.id));
+  assert.ok(scene.elements.every((element) => typeof element.version === "number" && typeof element.index === "string"));
+
+  // The converted scene and the skeletons render alike, and check reads skeletons too.
+  const fromSkeletons = await runPngCli(["render", "-", "--out", "-"], skeletons);
+  assert.ok(readStdoutPng(fromSkeletons.stdout).width > 400);
+  const checked = JSON.parse((await runCli(["check", "-"], skeletons)).stdout);
+  assert.equal(checked.total, checked.issues.length);
+
+  // A patch's skeletons can bind to what the scene has: the shape it binds to is sent too, listing the arrow.
+  const existing = scene.elements;
+  const patches: { elements: Element[] }[] = [];
+  const server = createServer((request, response) => {
+    let body = "";
+    request.on("data", (chunk) => (body += chunk));
+    request.on("end", () => {
+      response.setHeader("content-type", "application/json");
+      if (request.method === "GET") {
+        response.end(JSON.stringify({ type: "excalidraw", version: 2, elements: existing, appState: {}, files: {} }));
+        return;
+      }
+      patches.push(JSON.parse(body));
+      response.end(JSON.stringify({ sceneVersion: 2 }));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const patch = join(directory, "patch.json");
+  await writeFile(
+    patch,
+    JSON.stringify({
+      elements: [
+        { type: "rectangle", tempId: "cache", x: 360, y: 160, width: 140, height: 60, label: { text: "Cache" } },
+        { type: "arrow", x: 430, y: 80, points: [[0, 0], [0, 70]], start: { id: "db" }, end: { id: "cache" } },
+      ],
+    }),
+  );
+  await runCli(
+    ["scenes", "content", "patch", "scene_1", "--file", patch, "--api-url", `http://127.0.0.1:${address.port}`],
+    undefined,
+    { env: { EXCALIDRAW_API_KEY: "test-key" } },
+  );
+  assert.equal(patches.length, 1);
+  const sent = patches[0]!.elements;
+  const sentArrow = sent.find((element) => element.type === "arrow")!;
+  const cache = sent.find((element) => element.type === "rectangle")!;
+  assert.notEqual(cache.id, "cache", "a tempId gets a fresh id, as in the MCP");
+  assert.deepEqual([sentArrow.startBinding.elementId, sentArrow.endBinding.elementId], ["db", cache.id]);
+  const db = sent.find((element) => element.id === "db")!;
+  assert.ok(db.version > byId.get("db")!.version, "the shape the arrow binds to is sent with a higher version");
+  assert.ok(db.boundElements.some((bound: { id: string }) => bound.id === sentArrow.id));
+  assert.ok(!sent.some((element) => element.id === "api"), "elements the patch doesn't change aren't sent");
+});
+
 test("mermaid reports syntax errors with their position", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "excalidraw-mermaid-error-"));
   t.after(() => rm(directory, { recursive: true, force: true }));

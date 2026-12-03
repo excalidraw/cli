@@ -9,9 +9,9 @@ import type { ExcalidrawElement as EditorElement } from "@excalidraw/element/typ
  * An element as the layout code reads and writes it: the editor's types, but writable, since the
  * code builds elements up step by step before anything else sees them.
  */
-export type ExcalidrawElement = {
-  -readonly [Key in keyof EditorElement]: EditorElement[Key];
-} & Record<string, any>;
+type Writable<T> = T extends unknown ? { -readonly [Key in keyof T]: T[Key] } : never;
+
+export type ExcalidrawElement = Writable<EditorElement>;
 
 export type AddElementSkeleton = ExcalidrawElementSkeleton & {
   tempId?: string;
@@ -341,7 +341,7 @@ export function getElementsBounds(elements: readonly ExcalidrawElement[]) {
     if (element.isDeleted) {
       continue;
     }
-    const points: readonly (readonly number[])[] | undefined = element.points;
+    const points: readonly (readonly number[])[] | undefined = "points" in element ? element.points : undefined;
     const xs = points?.length ? points.map(([x]) => element.x + x) : [element.x, element.x + element.width];
     const ys = points?.length ? points.map(([, y]) => element.y + y) : [element.y, element.y + element.height];
     x1 = Math.min(x1, ...xs);

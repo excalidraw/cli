@@ -11,8 +11,16 @@ import { randomId } from "./elements";
 
 import type { ExcalidrawElement } from "./elements";
 import { checkSceneLayout } from "./scene-check";
+import { LayoutError } from "./elements";
+import { convertSkeletons } from "./skeletons";
 
-import type { CheckSceneOptions, CheckSceneResult, MermaidDiagramOptions, MermaidDiagramResult } from "./api";
+import type {
+  CheckSceneOptions,
+  CheckSceneResult,
+  ConvertSkeletonsResult,
+  MermaidDiagramOptions,
+  MermaidDiagramResult,
+} from "./api";
 
 export type * from "./api";
 
@@ -32,7 +40,7 @@ export function checkScene(elements: readonly ExcalidrawElement[], options: Chec
     // Labels go with their shapes
     const ids = new Set(inFrame.map((element) => element.id));
     for (const element of live) {
-      if (element.containerId && ids.has(element.containerId)) {
+      if ("containerId" in element && element.containerId && ids.has(element.containerId)) {
         ids.add(element.id);
       }
     }
@@ -110,9 +118,9 @@ export async function convertMermaidDiagram(
  */
 function finishElements(elements: ExcalidrawElement[]): ExcalidrawElement[] {
   const byId = new Map(elements.map((element) => [element.id, element]));
-  return elements.map((element) => {
+  return elements.map((element): ExcalidrawElement => {
     if (element.type === "stickynote") {
-      return { ...element, created: null };
+      return { ...element, created: null } as unknown as ExcalidrawElement;
     }
     if (element.type !== "line" && element.type !== "arrow") {
       return element;
@@ -121,7 +129,7 @@ function finishElements(elements: ExcalidrawElement[]): ExcalidrawElement[] {
     const xs = points.map(([x]) => x);
     const ys = points.map(([, y]) => y);
     const sized = { ...element, width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
-    if (element.type !== "arrow" || element.elbowed) {
+    if (element.type !== "arrow" || ("elbowed" in element && element.elbowed)) {
       return sized;
     }
     const withGap = (binding: { elementId: string; mode?: string; gap?: number } | null) => {
@@ -130,6 +138,38 @@ function finishElements(elements: ExcalidrawElement[]): ExcalidrawElement[] {
         ? { ...binding, gap: getBindingGap(target as never) }
         : binding;
     };
-    return { ...sized, startBinding: withGap(element.startBinding), endBinding: withGap(element.endBinding) };
+    return {
+      ...sized,
+      startBinding: withGap(element.startBinding),
+      endBinding: withGap(element.endBinding),
+    } as ExcalidrawElement;
   });
+}
+
+/**
+ * Converts the element skeletons among `elements` (see isSkeletonElement) into finished
+ * elements, as the Excalidraw+ MCP's edit_scene_content adds them. `existing` are elements of the
+ * scene the result goes into, which skeletons can refer to; only what changes is returned for them.
+ */
+export function convertSceneElements(
+  elements: readonly Record<string, unknown>[],
+  existing: readonly Record<string, unknown>[] = [],
+): ConvertSkeletonsResult {
+  const ids = new Set(elements.map((element) => element.id));
+  try {
+    const converted = convertSkeletons([...existing.filter((element) => !ids.has(element.id)), ...elements]);
+    const given = new Set(existing.length ? elements.map((element) => element.id) : []);
+    const returned = existing.length
+      ? new Set([...converted.addedIds, ...converted.changedIds, ...given])
+      : undefined;
+    return {
+      elements: returned ? converted.elements.filter((element) => returned.has(element.id)) : converted.elements,
+      warnings: converted.warnings.map(({ type, message }) => ({ type, message })),
+    };
+  } catch (error) {
+    if (error instanceof LayoutError) {
+      return { error: error.message };
+    }
+    throw error;
+  }
 }

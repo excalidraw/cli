@@ -1,5 +1,5 @@
 // What dist/layout.js takes and returns. Kept free of imports: the CLI's Node code, which
-// TypeScript checks with other settings, reads these types too.
+// TypeScript checks with other settings, reads these types (and isSkeletonElement) too.
 
 export interface MermaidDiagramOptions {
   /** Text size, in px. Default: 20. */
@@ -54,3 +54,23 @@ export interface CheckSceneResult {
   issues: LayoutIssue[];
   total: number;
 }
+
+export type ConvertSkeletonsResult =
+  | {
+      elements: unknown[];
+      /** What was done differently than the input asked, such as a shape grown to fit its label. */
+      warnings: { type: string; message: string }[];
+    }
+  | { error: string };
+
+/** Fields only element skeletons have: elements as Excalidraw stores them never do. */
+const SKELETON_FIELDS = ["tempId", "label", "start", "end"];
+
+/**
+ * Whether an element is a skeleton the CLI converts: one without an id, or with a field only
+ * skeletons have. Elements with an id and none of those are sent as they are, as before.
+ */
+export const isSkeletonElement = (element: unknown) =>
+  !!element &&
+  typeof element === "object" &&
+  (typeof (element as { id?: unknown }).id !== "string" || SKELETON_FIELDS.some((field) => field in element));

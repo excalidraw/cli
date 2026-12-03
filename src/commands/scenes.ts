@@ -2,7 +2,7 @@ import { Command } from "commander";
 import { apiPath, getClient } from "../client.js";
 import { readJsonFile, writeOutputFile } from "../io.js";
 import { emitOutput } from "../output.js";
-import { createScene, readFullContent } from "../scene-content.js";
+import { createScene, readFullContent, readPartialContent } from "../scene-content.js";
 import { readOnlyLinkTable, sceneTable } from "../tables.js";
 import { asListCommand } from "./list.js";
 import { registerSceneRenderCommand } from "./render.js";
@@ -316,6 +316,7 @@ EXAMPLES
 NOTES
   This is a full replacement: elements not present in the file are removed from the scene.
   The file only needs elements; missing fields are filled in, and the file is checked before anything is sent.
+  Elements can be skeletons (a shape with a label, an arrow with start and end), converted as the Excalidraw+ MCP does, with a browser.
   Connected editors are forced to reload. For most automated edits, use patch instead.
   More: https://plus.excalidraw.com/docs/cli/scene-content
 `,
@@ -348,13 +349,17 @@ NOTES
   Send at least one of elements, appState or files. Elements and files you leave out are kept.
   Elements merge by ID, and the higher version wins: to change an element, send it with its version increased. Send it with isDeleted: true to remove it.
   Files are added or replaced by ID. From appState, only viewBackgroundColor and lockedMultiSelections are stored.
+  New elements can be skeletons, converted as the Excalidraw+ MCP does. Their arrows can bind to shapes the scene has; those shapes are sent too.
   More: https://plus.excalidraw.com/docs/cli/scene-content
 `,
     )
     .action(async (sceneId: string, options, command: Command) => {
       const { file } = parseOptions(ContentFileOptionsSchema, options);
-      const body = JsonObjectSchema.parse(await readJsonFile(file));
-      const result = await getClient(command).request("PATCH", apiPath`/scenes/${sceneId}/content`, {
+      const client = getClient(command);
+      const body = await readPartialContent(file, () =>
+        client.request("GET", apiPath`/scenes/${sceneId}/content`, { raw: false }),
+      );
+      const result = await client.request("PATCH", apiPath`/scenes/${sceneId}/content`, {
         body,
       });
       emitOutput(command, result);
