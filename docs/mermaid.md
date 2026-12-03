@@ -30,3 +30,38 @@ excalidraw scenes create --name "Flow" --collection-id <collectionId> --file flo
 - Nodes and edges are placed in the order they're declared: when two edges cross, swapping their lines, or the order of the nodes they lead to, usually untangles them.
 
 The scene stores the definition and options on the diagram as the Excalidraw+ MCP does, so after you upload it, the MCP's `get_diagram` reads it back and `create_mermaid_diagram` with `replaceDiagramId` redraws it in place.
+
+## Diagram specs
+
+`diagram` lays out a diagram described as JSON, as the Excalidraw+ MCP's `create_diagram` does: you list the nodes, groups and edges, and it sizes, places and colors them. It's compiled to a Mermaid flowchart, so the [layout](#layout) above applies.
+
+```json
+{
+  "title": "Checkout",
+  "direction": "DOWN",
+  "groups": [{ "id": "backend", "label": "Backend" }],
+  "nodes": [
+    { "id": "user", "label": "Shopper", "kind": "client" },
+    { "id": "api", "label": "Checkout API", "kind": "service", "group": "backend" },
+    { "id": "paid", "label": "Paid?", "kind": "decision", "group": "backend" },
+    { "id": "orders", "label": "Orders", "kind": "database", "group": "backend" }
+  ],
+  "edges": [
+    { "from": "user", "to": "api", "label": "POST /checkout" },
+    { "from": "api", "to": "paid" },
+    { "from": "paid", "to": "orders", "label": "yes", "kind": "success" },
+    { "from": "paid", "to": "user", "label": "no", "kind": "failure" }
+  ]
+}
+```
+
+```bash
+excalidraw diagram checkout.json --out checkout.excalidraw
+excalidraw diagram checkout.json --out checkout.svg --style clean
+```
+
+- Nodes have an `id`, a `label`, and optionally a `kind` and a `group`. The kind sets the shape and color: `default`, `service`, `database`, `queue`, `client`, `external`, `warning`, `decision` (a diamond), `terminal` (a pill, for start and end) and `note` (a sticky note).
+- Edges go `from` one node `to` another, with an optional `label`. `kind` colors the arrow by outcome: `success`, `failure`, `warning` or `info`. `endArrowhead` (default `triangle`, or `none`) and `startArrowhead` take Excalidraw's arrowheads, such as `bar`, `diamond_outline` or `cardinality_many`.
+- `direction` is `DOWN` (the default) or `RIGHT`. `nodeSpacing` and `layerSpacing` set the gaps, in pixels. `style` and `title` work as `--style` and `--title`, which override them.
+- The spec is checked before the browser starts. An edge to a node the spec lacks is skipped, and a node in a group it lacks is drawn outside any group, each with a warning on stderr.
+- As with `mermaid`, the scene stores the spec as the MCP does, and each node its spec `id`.

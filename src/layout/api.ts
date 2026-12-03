@@ -26,6 +26,8 @@ export type MermaidDiagramResult =
       files: Record<string, { id: string; mimeType: string; dataURL: string; created: number }>;
       /** What the layout check found in the diagram (at most 10). */
       layoutIssues: LayoutIssue[];
+      /** What a diagram spec asked for that was left out, such as an edge to an unknown node. */
+      warnings?: string[];
     }
   | { error: string };
 
@@ -74,3 +76,27 @@ export const isSkeletonElement = (element: unknown) =>
   !!element &&
   typeof element === "object" &&
   (typeof (element as { id?: unknown }).id !== "string" || SKELETON_FIELDS.some((field) => field in element));
+
+/** A diagram spec, as the Excalidraw+ MCP's create_diagram takes it (checked by src/diagram-spec.ts). */
+export interface DiagramSpecInput {
+  title?: string;
+  direction?: "DOWN" | "RIGHT";
+  style?: "excalidraw" | "clean";
+  layerSpacing?: number;
+  nodeSpacing?: number;
+  nodes: {
+    id: string;
+    label: string;
+    kind?: "default" | "service" | "database" | "queue" | "client" | "external" | "warning" | "decision" | "terminal" | "note";
+    group?: string;
+  }[];
+  groups?: { id: string; label?: string }[];
+  edges: {
+    from: string;
+    to: string;
+    label?: string;
+    startArrowhead?: string;
+    endArrowhead?: string;
+    kind?: "default" | "success" | "failure" | "warning" | "info";
+  }[];
+}

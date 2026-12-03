@@ -277,6 +277,12 @@ export const MermaidOptionsSchema = ImageOptionsSchema.extend({
   title: z.string().max(120).optional(),
 });
 
+export const DiagramOptionsSchema = ImageOptionsSchema.extend({
+  format: z.enum(["excalidraw", ...ImageFormatSchema.options]).optional(),
+  style: z.enum(["excalidraw", "clean"]).optional(),
+  title: z.string().max(120).optional(),
+});
+
 /** The browser options of render, for commands that start a browser only for element skeletons. */
 export const BrowserOptionsSchema = ImageOptionsSchema.pick({ browserPath: true, timeout: true, fontsUrl: true });
 

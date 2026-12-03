@@ -6,10 +6,11 @@ import { apiPath, getClient } from "../client.js";
 import { getOutputOptions } from "../config.js";
 import { readJsonFile, readTextFile, STDIO_PATH, writeOutputFile } from "../io.js";
 import { emitOutput } from "../output.js";
-import { CheckOptionsSchema, MermaidOptionsSchema, RenderOptionsSchema, parseOptions } from "../schemas.js";
+import { CheckOptionsSchema, DiagramOptionsSchema, MermaidOptionsSchema, RenderOptionsSchema, parseOptions } from "../schemas.js";
+import { DiagramSpecSchema } from "../diagram-spec.js";
 
 import type { RenderedImage, RenderFormat } from "../render.js";
-import type { RenderOptions } from "../schemas.js";
+import type { ImageOptions, RenderOptions } from "../schemas.js";
 
 const MIME_TYPES = {
   png: "image/png",
@@ -336,41 +337,110 @@ NOTES
     .action(async (file: string, options, command: Command) => {
       const parsed = parseOptions(MermaidOptionsSchema, options);
       getOutputOptions(command.optsWithGlobals());
-      const extension = extname(parsed.out).slice(1).toLowerCase();
-      const format = outputFormat(
-        parsed.out,
-        parsed.format ?? (extension === "json" ? "excalidraw" : undefined),
-        ["excalidraw", "png", "svg"] as const,
-        "excalidraw",
-      );
-      checkStdout(parsed.out, format);
+      const format = diagramFormat(parsed);
       const definition = await readTextFile(file);
       if (definition.trim() === "") {
         throw new Error("The Mermaid definition is empty.");
       }
-
-      const { convertMermaid } = await import("../render.js");
-      const { result, warning } = await convertMermaid(
-        definition,
-        parsed,
-        format === "excalidraw" ? undefined : { format, options: parsed },
-      );
-      warn(result.image?.warning);
-      warn(warning);
-
-      const summary = { path: resolve(parsed.out), mimeType: MIME_TYPES[format] };
-      if (result.image) {
-        await writeOutputFile(parsed.out, result.image.data);
-        if (parsed.out !== STDIO_PATH) {
-          emitOutput(command, { ...summary, width: result.image.width, height: result.image.height });
-        }
-        return;
-      }
-      await writeOutputFile(parsed.out, result.scene);
-      if (parsed.out !== STDIO_PATH) {
-        emitOutput(command, { ...summary, elements: result.scene.elements.length, layoutIssues: result.layoutIssues });
-      }
+      await writeDiagram(command, definition, parsed, format);
     });
+}
+
+/** The format --format names, else the one the --out extension names (.json too), else excalidraw. */
+function diagramFormat(options: { out: string; format?: "excalidraw" | RenderFormat }) {
+  const extension = extname(options.out).slice(1).toLowerCase();
+  const format = outputFormat(
+    options.out,
+    options.format ?? (extension === "json" ? "excalidraw" : undefined),
+    ["excalidraw", "png", "svg"] as const,
+    "excalidraw",
+  );
+  checkStdout(options.out, format);
+  return format;
+}
+
+/** Lays a Mermaid definition or a diagram spec out, and writes it as a scene or an image. */
+async function writeDiagram(
+  command: Command,
+  input: Parameters<typeof import("../render.js").convertMermaid>[0],
+  options: Parameters<typeof import("../render.js").convertMermaid>[1] & ImageOptions,
+  format: "excalidraw" | RenderFormat,
+) {
+  const { convertMermaid } = await import("../render.js");
+  const { result, warning } = await convertMermaid(
+    input,
+    options,
+    format === "excalidraw" ? undefined : { format, options },
+  );
+  result.warnings.forEach(warn);
+  warn(result.image?.warning);
+  warn(warning);
+
+  const summary = { path: resolve(options.out), mimeType: MIME_TYPES[format] };
+  if (result.image) {
+    await writeOutputFile(options.out, result.image.data);
+    if (options.out !== STDIO_PATH) {
+      emitOutput(command, { ...summary, width: result.image.width, height: result.image.height });
+    }
+    return;
+  }
+  await writeOutputFile(options.out, result.scene);
+  if (options.out !== STDIO_PATH) {
+    emitOutput(command, { ...summary, elements: result.scene.elements.length, layoutIssues: result.layoutIssues });
+  }
+}
+
+export function registerDiagramCommand(program: Command) {
+  withBrowserOptions(
+    withImageOptions(
+      program
+        .command("diagram")
+        .summary("Lay out a diagram spec (nodes, groups and edges) as an Excalidraw scene, PNG or SVG")
+        .description(
+          "Lay out a diagram described as JSON nodes, groups and edges, as the Excalidraw+ MCP's create_diagram does, and save it as a scene file or render it. Nodes are sized and placed for you; their kind sets their shape and color. Runs locally with an installed browser; no account or API key is required.",
+        )
+        .argument("<file>", "diagram spec JSON file, or - to read stdin")
+        .requiredOption("--out <file>", "write the result to a file (overwrites), or - for stdout")
+        .option("--format <format>", "excalidraw, png, or svg; defaults to the --out extension, else excalidraw")
+        .option("--style <style>", "excalidraw (hand-drawn) or clean; overrides the spec's style")
+        .option("--title <text>", "title drawn above the diagram; overrides the spec's title"),
+    ),
+  )
+    .addHelpText(
+      "after",
+      `
+EXAMPLES
+  $ excalidraw diagram architecture.json --out architecture.excalidraw
+  $ excalidraw diagram architecture.json --out architecture.svg --style clean
+  $ echo '{"nodes":[{"id":"a","label":"Client"},{"id":"b","label":"API","kind":"service"}],"edges":[{"from":"a","to":"b"}]}' | excalidraw diagram - --out - > flow.excalidraw
+
+NOTES
+  The spec has nodes ({id, label, kind, group}), edges ({from, to, label, kind, startArrowhead, endArrowhead}), and optionally groups ({id, label}), title, direction (DOWN or RIGHT), style, nodeSpacing and layerSpacing.
+  Node kinds: default, service, database, queue, client, external, warning, decision, terminal, note. Edge kinds color arrows by outcome: success, failure, warning, info.
+  Uses an installed Chrome, Chromium, Edge or Firefox, also for scenes: it measures the text so shapes fit their labels.
+  More: https://plus.excalidraw.com/docs/cli/mermaid#diagram-specs
+`,
+    )
+    .action(async (file: string, options, command: Command) => {
+      const parsed = parseOptions(DiagramOptionsSchema, options);
+      getOutputOptions(command.optsWithGlobals());
+      const format = diagramFormat(parsed);
+      const spec = parseDiagramSpec(await readJsonFile(file), file);
+      await writeDiagram(command, { spec }, parsed, format);
+    });
+}
+
+/** The spec, or an error that lists what's wrong with it, before a browser starts. */
+function parseDiagramSpec(input: unknown, file: string) {
+  const result = DiagramSpecSchema.safeParse(input);
+  if (result.success) {
+    return result.data;
+  }
+  const issues = result.error.issues.slice(0, 10).map((issue) => {
+    const path = issue.path.length > 0 ? `${issue.path.join(".")}: ` : "";
+    return `  - ${path}${issue.message}`;
+  });
+  throw new Error([`${file === STDIO_PATH ? "stdin" : file} is not a valid diagram spec:`, ...issues].join("\n"));
 }
 
 export function registerCheckCommand(program: Command) {

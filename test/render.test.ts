@@ -1021,6 +1021,61 @@ test("element skeletons are converted as the Excalidraw+ MCP adds them, for rend
   assert.ok(!sent.some((element) => element.id === "api"), "elements the patch doesn't change aren't sent");
 });
 
+test("diagram lays out a spec of nodes, groups and edges as the Excalidraw+ MCP's create_diagram does", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "excalidraw-diagram-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const spec = {
+    title: "Checkout",
+    groups: [{ id: "backend", label: "Backend" }],
+    nodes: [
+      { id: "user", label: "Shopper", kind: "client" },
+      { id: "api", label: "Checkout API", kind: "service", group: "backend" },
+      { id: "ok", label: "Paid?", kind: "decision", group: "backend" },
+      { id: "db", label: "Orders", kind: "database", group: "backend" },
+    ],
+    edges: [
+      { from: "user", to: "api", label: "POST /checkout" },
+      { from: "api", to: "ok" },
+      { from: "ok", to: "db", label: "yes", kind: "success" },
+      { from: "ok", to: "user", label: "no", kind: "failure", endArrowhead: "bar" },
+      { from: "missing", to: "db" },
+    ],
+  };
+  const out = join(directory, "diagram.excalidraw");
+  const input = join(directory, "diagram.json");
+  await writeFile(input, JSON.stringify(spec));
+  const { stdout, stderr } = await runCli(["diagram", input, "--out", out]);
+  assert.match(stderr, /Skipped edge missing->db because it references an unknown node id/);
+  assert.ok(Array.isArray(JSON.parse(stdout).layoutIssues));
+  const { elements } = JSON.parse(await readFile(out, "utf8")) as { elements: Record<string, any>[] };
+  const texts = elements.filter((element) => element.type === "text").map((element) => element.text);
+  for (const text of ["Checkout", "Backend", "Shopper", "Checkout API", "Paid?", "Orders", "yes", "no"]) {
+    assert.ok(texts.includes(text), `the diagram has the text "${text}"`);
+  }
+  const shapeOf = (label: string) => {
+    const text = elements.find((element) => element.text === label)!;
+    return elements.find((element) => element.id === text.containerId)!;
+  };
+  assert.equal(shapeOf("Paid?").type, "diamond");
+  assert.notEqual(shapeOf("Orders").backgroundColor, shapeOf("Checkout API").backgroundColor);
+  const arrows = elements.filter((element) => element.type === "arrow");
+  assert.equal(arrows.length, 4);
+  // Edge kinds color the arrows, and arrowheads follow the spec.
+  const labelOf = (arrow: Record<string, any>) => elements.find((element) => element.containerId === arrow.id)?.text;
+  const no = arrows.find((arrow) => labelOf(arrow) === "no")!;
+  const yes = arrows.find((arrow) => labelOf(arrow) === "yes")!;
+  assert.equal(no.endArrowhead, "bar");
+  assert.notEqual(no.strokeColor, yes.strokeColor);
+  // Stored as create_diagram stores its input, with each node's spec id.
+  const stored = elements.find((element) => element.customData?.mcpDiagram)!.customData.mcpDiagram;
+  assert.equal(stored.tool, "create_diagram");
+  assert.deepEqual(stored.input.nodes, spec.nodes);
+  assert.equal(shapeOf("Orders").customData.mcpNodeId, "db");
+
+  const svg = await runCli(["diagram", "-", "--out", "-", "--format", "svg", "--style", "clean"], spec);
+  assert.match(svg.stdout, /^<svg /);
+});
+
 test("mermaid reports syntax errors with their position", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "excalidraw-mermaid-error-"));
   t.after(() => rm(directory, { recursive: true, force: true }));

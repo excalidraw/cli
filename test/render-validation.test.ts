@@ -234,3 +234,30 @@ test("check rejects invalid scenes and options before starting a browser", async
     );
   }
 });
+
+test("diagram rejects invalid specs before starting a browser", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "excalidraw-diagram-validation-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const input = join(directory, "diagram.json");
+  const node = { id: "a", label: "A" };
+  const cases = [
+    { spec: { edges: [] }, error: /is not a valid diagram spec:\n {2}- nodes: /m },
+    { spec: { nodes: [node, node], edges: [] }, error: /Duplicate node id 'a'/ },
+    { spec: { nodes: [{ ...node, kind: "robot" }], edges: [] }, error: /nodes\.0\.kind: /m },
+    { spec: { nodes: [node], groups: [{ id: "a" }], edges: [] }, error: /Group id 'a' collides with a node id/ },
+  ];
+  for (const item of cases) {
+    await writeFile(input, JSON.stringify(item.spec));
+    await assert.rejects(
+      execFileAsync(process.execPath, [cliPath, "diagram", input, "--out", join(directory, "out.png"), "--browser-path", "missing-browser"], {
+        env: cliEnv({ EXCALIDRAW_BROWSER_PATH: "" }),
+      }),
+      (error: unknown) => {
+        assertExecError(error);
+        assert.equal(error.code, 1);
+        assert.match(error.stderr, item.error);
+        return true;
+      },
+    );
+  }
+});

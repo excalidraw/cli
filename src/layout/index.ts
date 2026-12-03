@@ -6,6 +6,9 @@ import { getBindingGap, syncInvalidIndices } from "@excalidraw/element";
 import { syncArrowBoundElements } from "./elements";
 import { LIBRARY_CONVERTED_TYPES, MermaidSyntaxError } from "./mermaid-convert";
 import { buildMermaidSkeletons, convertReferencedSkeletons, definedOptions } from "./mermaid-layout";
+import { compileDiagramToMermaid, styleEdges } from "./diagram-compile";
+
+import type { DiagramSource, MermaidSkeleton } from "./mermaid-layout";
 import { placeMermaidSkeletons } from "./mermaid-place";
 import { randomId } from "./elements";
 
@@ -15,6 +18,7 @@ import { LayoutError } from "./elements";
 import { convertSkeletons } from "./skeletons";
 
 import type {
+  DiagramSpecInput,
   CheckSceneOptions,
   CheckSceneResult,
   ConvertSkeletonsResult,
@@ -61,10 +65,16 @@ export function checkScene(elements: readonly ExcalidrawElement[], options: Chec
 export async function convertMermaidDiagram(
   definition: string,
   options: MermaidDiagramOptions,
+  diagram?: {
+    /** Stored with the diagram instead of the definition. */
+    source: DiagramSource;
+    nodeIdByMermaidId?: ReadonlyMap<string, string>;
+    customize?: (skeletons: MermaidSkeleton[]) => void;
+  },
 ): Promise<MermaidDiagramResult> {
   let build;
   try {
-    build = await buildMermaidSkeletons({ ...options, definition });
+    build = await buildMermaidSkeletons({ ...options, definition, customize: diagram?.customize });
   } catch (error) {
     if (error instanceof MermaidSyntaxError || (error instanceof Error && error.name === "PeleError")) {
       return { error: error.message };
@@ -79,7 +89,7 @@ export async function convertMermaidDiagram(
     title,
     diagramId: randomId(10),
     // Stored like the MCP stores it, so its get_diagram and replaceDiagramId work on the diagram
-    source: {
+    source: diagram?.source ?? {
       tool: "create_mermaid_diagram",
       mermaid: definition,
       options: definedOptions({
@@ -89,6 +99,7 @@ export async function convertMermaidDiagram(
         rankSpacing: options.rankSpacing,
       }),
     },
+    nodeIdByMermaidId: diagram?.nodeIdByMermaidId,
     origin: { x: 0, y: 0 },
   });
   const { elements } = syncArrowBoundElements(convertReferencedSkeletons(skeletons));
@@ -172,4 +183,38 @@ export function convertSceneElements(
     }
     throw error;
   }
+}
+
+/**
+ * Lays out a diagram spec as Excalidraw+'s MCP create_diagram does: compiled to a Mermaid flowchart
+ * of the nodes' kinds and groups, laid out and colored like one, its edges styled by kind.
+ */
+export async function convertDiagramSpec(
+  spec: DiagramSpecInput,
+  options: Pick<MermaidDiagramOptions, "style" | "title">,
+): Promise<MermaidDiagramResult> {
+  const compiled = compileDiagramToMermaid(spec);
+  const style = options.style ?? spec.style;
+  const result = await convertMermaidDiagram(
+    compiled.definition,
+    { style, title: options.title ?? spec.title, nodeSpacing: spec.nodeSpacing, rankSpacing: spec.layerSpacing },
+    {
+      source: {
+        tool: "create_diagram",
+        input: definedOptions({
+          title: spec.title,
+          direction: spec.direction,
+          nodes: spec.nodes,
+          groups: spec.groups,
+          edges: spec.edges,
+        }),
+        options: definedOptions({ style, nodeSpacing: spec.nodeSpacing, layerSpacing: spec.layerSpacing }),
+      },
+      nodeIdByMermaidId: new Map([...compiled.nodeIdByMermaidId, ...compiled.groupIdByMermaidId]),
+      customize: (skeletons) => {
+        styleEdges(skeletons, compiled);
+      },
+    },
+  );
+  return "error" in result || !compiled.warnings.length ? result : { ...result, warnings: compiled.warnings };
 }

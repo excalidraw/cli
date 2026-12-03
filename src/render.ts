@@ -10,7 +10,7 @@ import { isSkeletonElement } from "./layout/api.js";
 import { renderInBrowser, waitForEveryFontFace } from "./render-page.js";
 
 import type { Page, Route } from "playwright-core";
-import type { CheckSceneOptions, MermaidDiagramOptions } from "./layout/api.js";
+import type { CheckSceneOptions, DiagramSpecInput, MermaidDiagramOptions } from "./layout/api.js";
 import type { ImageOptions } from "./schemas.js";
 
 // Excalidraw sizes lines and arrows to their points when it restores a scene, and so does the
@@ -408,13 +408,13 @@ export type MermaidOptions = BrowserOptions & MermaidDiagramOptions;
  * renders the result in the same browser session.
  */
 export async function convertMermaid(
-  definition: string,
+  input: string | { spec: DiagramSpecInput },
   options: MermaidOptions,
   render?: { format: RenderFormat; options: ImageOptions },
 ) {
   return withRenderPage(options, async ({ page }) => {
     const converted = await page.evaluate(convertMermaidInBrowser, {
-      definition,
+      ...(typeof input === "string" ? { definition: input } : { spec: input.spec }),
       options: {
         elbow: options.elbow,
         fontSize: options.fontSize,
@@ -428,7 +428,11 @@ export async function convertMermaid(
       rendererUrl: RENDERER_URL,
     });
     if ("error" in converted) {
-      throw new Error(`Could not convert the Mermaid diagram: ${converted.error}`);
+      throw new Error(
+        typeof input === "string"
+          ? `Could not convert the Mermaid diagram: ${converted.error}`
+          : `Could not lay out the diagram: ${converted.error}`,
+      );
     }
     const scene = {
       type: "excalidraw",
@@ -439,7 +443,14 @@ export async function convertMermaid(
       files: converted.files,
     };
     const image = render ? await renderInPage(page, prepareScene(scene), null, render.format, render.options) : undefined;
-    return { scene, image, type: converted.type, editable: converted.editable, layoutIssues: converted.layoutIssues };
+    return {
+      scene,
+      image,
+      type: converted.type,
+      editable: converted.editable,
+      layoutIssues: converted.layoutIssues,
+      warnings: converted.warnings ?? [],
+    };
   });
 }
 

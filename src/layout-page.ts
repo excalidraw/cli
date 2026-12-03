@@ -1,4 +1,5 @@
 import type {
+  DiagramSpecInput,
   CheckSceneOptions,
   CheckSceneResult,
   ConvertSkeletonsResult,
@@ -11,29 +12,33 @@ import type {
 
 type LayoutModule = {
   convertMermaidDiagram: (definition: string, options: MermaidDiagramOptions) => Promise<MermaidDiagramResult>;
+  convertDiagramSpec: (spec: DiagramSpecInput, options: MermaidDiagramOptions) => Promise<MermaidDiagramResult>;
   checkScene: (elements: unknown[], options: CheckSceneOptions) => CheckSceneResult;
   convertSceneElements: (elements: unknown[], existing?: unknown[]) => ConvertSkeletonsResult;
 };
 
 /**
- * Converts a Mermaid definition as Excalidraw+'s MCP does, and returns the elements, files and
- * layout issues, or the parse error's message.
+ * Converts a Mermaid definition, or a diagram spec, as Excalidraw+'s MCP does, and returns the
+ * elements, files and layout issues, or the parse error's message.
  */
 export async function convertMermaidInBrowser({
   definition,
+  spec,
   options,
   layoutUrl,
   rendererUrl,
 }: {
-  definition: string;
+  definition?: string;
+  spec?: DiagramSpecInput;
   options: MermaidDiagramOptions;
   layoutUrl: string;
   rendererUrl: string;
 }) {
-  const { convertMermaidDiagram } = (await import(layoutUrl)) as LayoutModule;
+  const { convertMermaidDiagram, convertDiagramSpec } = (await import(layoutUrl)) as LayoutModule;
   const { exportToCanvas } = (await import(rendererUrl)) as typeof import("@excalidraw/utils/export");
+  const convert = () => (spec ? convertDiagramSpec(spec, options) : convertMermaidDiagram(definition ?? "", options));
 
-  const first = await convertMermaidDiagram(definition, options);
+  const first = await convert();
   if ("error" in first) {
     return first;
   }
@@ -50,7 +55,7 @@ export async function convertMermaidInBrowser({
     data: { elements: texts as never, files: {}, appState: {} },
     config: { getDimensions: () => ({ width: 1, height: 1, scale: 1 }) },
   });
-  return convertMermaidDiagram(definition, options);
+  return convert();
 }
 
 /** Checks a scene's layout, measuring its text in the fonts it's drawn with. */
