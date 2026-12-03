@@ -251,12 +251,19 @@ export function registerMermaidCommand(program: Command) {
         .command("mermaid")
         .summary("Convert a Mermaid diagram into an Excalidraw scene, PNG or SVG")
         .description(
-          "Convert a Mermaid definition into editable Excalidraw elements, as the editor's Mermaid import does, and save it as a scene file or render it. Runs locally with an installed browser; no account or API key is required.",
+          "Convert a Mermaid definition into editable Excalidraw elements, laid out as Excalidraw+'s MCP does it, and save it as a scene file or render it. Runs locally with an installed browser; no account or API key is required.",
         )
         .argument("<file>", "Mermaid definition file, or - to read stdin")
         .requiredOption("--out <file>", "write the result to a file (overwrites), or - for stdout")
         .option("--format <format>", "excalidraw, png, or svg; defaults to the --out extension, else excalidraw")
-        .option("--elbow", "draw flowchart edges and state transitions as elbow arrows")
+        .option("--style <style>", "excalidraw (hand-drawn, the default) or clean (smooth strokes, straight arrows, Nunito text)")
+        .option("--colors <colors>", "auto colors nodes by meaning (the default); none keeps Mermaid's own colors")
+        .option("--title <text>", "title drawn above the diagram; defaults to the definition's own title")
+        .option("--node-spacing <pixels>", "flowcharts: gap between nodes of a rank, 20 to 300; default 60")
+        .option("--rank-spacing <pixels>", "flowcharts: gap between ranks, 20 to 400; default 72")
+        // Elbow arrows used to be opt-in; --elbow keeps working for scripts that pass it
+        .addOption(new Option("--elbow").hideHelp())
+        .option("--no-elbow", "draw flowchart edges and state transitions as straight or curved arrows, not elbow arrows")
         .option("--font-size <pixels>", "font size of the diagram's text; default 20"),
     ),
   )
@@ -266,12 +273,13 @@ export function registerMermaidCommand(program: Command) {
 EXAMPLES
   $ excalidraw mermaid flow.mmd --out flow.excalidraw
   $ excalidraw mermaid flow.mmd --out flow.png --scale 2
-  $ excalidraw mermaid flow.mmd --out flow.svg --elbow
+  $ excalidraw mermaid flow.mmd --out flow.svg --style clean --title "Checkout"
   $ echo "graph LR; A-->B" | excalidraw mermaid - --out - > flow.excalidraw
   $ excalidraw mermaid flow.mmd --out flow.excalidraw && excalidraw scenes create --name "Flow" --collection-id <collectionId> --file flow.excalidraw
 
 NOTES
-  Flowcharts (including swimlane-beta), sequence, class, ER and state diagrams, Gantt charts, quadrant charts and timelines become editable shapes. Other types, such as pie charts, become one image.
+  Flowcharts (including swimlane-beta), sequence, class, ER and state diagrams, mind maps, Gantt charts, quadrant charts and timelines become editable shapes. Other types, such as pie charts, become one image.
+  Flowchart edges are elbow arrows bound to their shapes, routed to cross and overlap less, and stay orthogonal when a shape is moved. Nodes are colored by meaning: decisions, databases, start and end, or classes such as A:::database.
   The format follows the --out extension (.excalidraw, .json, .png, .svg) unless --format is set. Other extensions get an Excalidraw scene.
   Uses an installed Chrome, Chromium, Edge or Firefox, also for scenes: it measures the text so shapes fit their labels.
   With --out -, stdout gets only the scene, PNG or SVG, without the JSON summary. A syntax error names the line to fix.

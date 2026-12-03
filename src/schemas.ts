@@ -264,8 +264,13 @@ export type RenderOptions = z.infer<typeof RenderOptionsSchema>;
 
 export const MermaidOptionsSchema = ImageOptionsSchema.extend({
   format: z.enum(["excalidraw", ...ImageFormatSchema.options]).optional(),
-  elbow: z.boolean().default(false),
+  elbow: z.boolean().default(true),
   fontSize: z.coerce.number().int().min(8).max(200).optional(),
+  style: z.enum(["excalidraw", "clean"]).optional(),
+  colors: z.enum(["auto", "none"]).optional(),
+  nodeSpacing: z.coerce.number().min(20).max(300).optional(),
+  rankSpacing: z.coerce.number().min(20).max(400).optional(),
+  title: z.string().max(120).optional(),
 });
 
 export const JsonObjectSchema = z.record(z.string(), z.unknown());

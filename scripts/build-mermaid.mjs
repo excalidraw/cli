@@ -1,11 +1,11 @@
-// Bundles src/mermaid-bundle.ts into dist/mermaid.js, the browser module `excalidraw mermaid` loads
+// Bundles src/layout/index.ts into dist/mermaid.js, the browser module `excalidraw mermaid` loads
 // next to dist/renderer.js. Pele lays diagrams out with code per diagram type that it imports on
 // first use; without code splitting, esbuild keeps that code in this one file, which the browser
 // only fetches for Mermaid conversions.
 import { build } from "esbuild";
 
 await build({
-  entryPoints: ["src/mermaid-bundle.ts"],
+  entryPoints: ["src/layout/index.ts"],
   outfile: "dist/mermaid.js",
   bundle: true,
   format: "esm",

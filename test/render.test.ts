@@ -714,7 +714,7 @@ test("--all-frames renders each frame in presentation order into the --out direc
   assert.match(await readFile(join(out, "02-example.svg"), "utf8"), /^<svg /);
 });
 
-test("mermaid converts a diagram into editable elements sized to their labels, or renders it", async (t) => {
+test("mermaid lays a flowchart out as editable, colored elements sized to their labels, or renders it", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "excalidraw-mermaid-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const input = join(directory, "flow.mmd");
@@ -735,15 +735,27 @@ test("mermaid converts a diagram into editable elements sized to their labels, o
   assert.equal(container.type, "rectangle");
   // Measured in Excalifont: the label fills most of its box instead of a fallback font's narrower width.
   assert.ok(label.width > 150 && label.width < container.width, `label ${label.width}, box ${container.width}`);
-  assert.equal(scene.elements.filter((element: { type: string }) => element.type === "arrow").length, 2);
-  // Excalidraw 0.18.1 keeps arrows this far from their shapes when one moves only if the binding says so.
-  for (const arrow of scene.elements.filter((element: { type: string }) => element.type === "arrow")) {
+  // Flowchart edges are elbow arrows bound to both shapes, which list them, with filled heads.
+  const arrows = scene.elements.filter((element: { type: string }) => element.type === "arrow");
+  assert.equal(arrows.length, 2);
+  for (const arrow of arrows) {
+    assert.equal(arrow.elbowed, true);
+    assert.equal(arrow.endArrowhead, "triangle");
     for (const binding of [arrow.startBinding, arrow.endBinding]) {
-      const target = byId.get(binding.elementId) as { strokeWidth: number };
-      assert.equal(binding.mode, "orbit");
-      assert.equal(binding.gap, 5 + target.strokeWidth / 2);
+      const target = byId.get(binding.elementId) as { boundElements: { id: string }[] };
+      assert.ok(target.boundElements.some((bound) => bound.id === arrow.id));
+      assert.equal(binding.gap, undefined, "elbow arrows keep their fixed-point bindings");
     }
   }
+  // Colored by meaning: the decision is amber, unlike the plain steps.
+  const fill = (text: string) =>
+    (byId.get(texts.find((label: { text: string }) => label.text === text).containerId) as { backgroundColor: string }).backgroundColor;
+  assert.notEqual(fill("Decide"), fill("Done"));
+  assert.notEqual(fill("Decide"), "transparent");
+  // Every element carries a z-order index, and the definition is stored as Excalidraw+'s MCP stores it.
+  assert.ok(scene.elements.every((element: { index?: string }) => typeof element.index === "string"));
+  const stored = scene.elements.find((element: { customData?: { mcpDiagram?: unknown } }) => element.customData?.mcpDiagram);
+  assert.equal(stored.customData.mcpDiagram.mermaid, await readFile(input, "utf8"));
 
   const png = join(directory, "flow.png");
   const rendered = JSON.parse((await runCli(["mermaid", input, "--out", png, "--scale", "2"])).stdout);
@@ -752,20 +764,39 @@ test("mermaid converts a diagram into editable elements sized to their labels, o
   assert.deepEqual([image.width, image.height], [rendered.width, rendered.height]);
   assert.ok(image.width > 600);
 
-  const svg = await runCli(["mermaid", input, "--out", "-", "--format", "svg", "--elbow"]);
+  const svg = await runCli(["mermaid", input, "--out", "-", "--format", "svg", "--style", "clean", "--title", "Flow"]);
   assert.match(svg.stdout, /^<svg /);
-  const elbow = JSON.parse((await runCli(["mermaid", input, "--out", "-", "--elbow"])).stdout);
-  const elbowArrows = elbow.elements.filter((element: { type: string }) => element.type === "arrow");
-  assert.equal(elbowArrows.length, 2);
-  for (const arrow of elbowArrows) {
-    assert.equal(arrow.elbowed, true);
+  // --elbow, which elbow arrows needed before they became the default, still works.
+  await runCli(["mermaid", input, "--out", "-", "--elbow"]);
+
+  const plain = JSON.parse((await runCli(["mermaid", input, "--out", "-", "--no-elbow", "--colors", "none"])).stdout);
+  const plainArrows = plain.elements.filter((element: { type: string }) => element.type === "arrow");
+  assert.equal(plainArrows.length, 2);
+  const plainById = new Map(plain.elements.map((element: { id: string }) => [element.id, element]));
+  for (const arrow of plainArrows) {
+    assert.notEqual(arrow.elbowed, true);
+    // Excalidraw 0.18.1 keeps arrows this far from their shapes when one moves only if the binding says so.
     for (const binding of [arrow.startBinding, arrow.endBinding]) {
-      assert.equal(binding.gap, undefined, "elbow arrows keep their fixed-point bindings");
+      const target = plainById.get(binding.elementId) as { strokeWidth: number };
+      assert.equal(binding.mode, "orbit");
+      assert.equal(binding.gap, 5 + target.strokeWidth / 2);
     }
   }
+  const fills = new Set(
+    plain.elements
+      .filter((element: { type: string }) => element.type !== "text" && element.type !== "arrow")
+      .map((element: { backgroundColor: string }) => element.backgroundColor),
+  );
+  assert.deepEqual([...fills], ["#ffffff"], "--colors none keeps Mermaid's own colors");
+
+  const clean = JSON.parse((await runCli(["mermaid", input, "--out", "-", "--style", "clean", "--title", "Flow"])).stdout);
+  const title = clean.elements.find((element: { type: string; text?: string }) => element.text === "Flow");
+  assert.ok(title, "--title draws a title");
+  assert.ok(clean.elements.every((element: { type: string; roughness?: number }) => element.type === "text" || element.roughness === 0));
+  assert.ok(clean.elements.filter((element: { type: string }) => element.type === "text").every((text: { fontFamily: number }) => text.fontFamily === 6));
 });
 
-test("mermaid turns Gantt charts and timelines into editable elements, and other types such as pie charts into an image", async (t) => {
+test("mermaid turns Gantt charts, timelines and mind maps into editable elements, and other types such as pie charts into an image", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "excalidraw-mermaid-types-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const convert = async (name: string, definition: string) => {
@@ -791,8 +822,14 @@ test("mermaid turns Gantt charts and timelines into editable elements, and other
   assert.ok(!timeline.types.has("image"));
   assert.deepEqual(timeline.texts.sort(), ["2025", "2026", "CLI 0.1", "CLI 0.3", "Releases"]);
 
+  const mindmap = await convert("mindmap", "mindmap\n  root((CLI))\n    Render\n      PNG\n    Mermaid\n");
+  assert.ok(!mindmap.types.has("image"));
+  assert.deepEqual(mindmap.texts.sort(), ["CLI", "Mermaid", "PNG", "Render"]);
+
+  // The image leaves its title out: the title is editable text above it.
   const pie = await convert("pie", 'pie title Pets\n  "Dogs" : 3\n  "Cats" : 2\n');
-  assert.deepEqual([...pie.types], ["image"]);
+  assert.deepEqual([...pie.types].sort(), ["image", "text"]);
+  assert.deepEqual(pie.texts, ["Pets"]);
 });
 
 test("mermaid renders sequence diagrams with actors and blocks, and render accepts lines sized negatively", async (t) => {

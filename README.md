@@ -23,7 +23,7 @@ Render Excalidraw drawings and Mermaid diagrams from your terminal, free and wit
 
 - 🖼️ **Render to PNG or SVG**: any `.excalidraw` file, light or dark, transparent, up to 16× scale.
 - 🎞️ **Export slides**: each frame to its own image, in presentation order.
-- 🧜 **Mermaid to Excalidraw**: flowcharts, sequence, class, ER and state diagrams, Gantt charts, quadrant charts and timelines become editable shapes.
+- 🧜 **Mermaid to Excalidraw**: flowcharts, sequence, class, ER and state diagrams, mind maps, Gantt charts, quadrant charts and timelines become editable shapes, laid out and colored as the Excalidraw+ MCP does.
 - 🔒 **Runs locally**: uses the browser you already have. Nothing is uploaded, no account needed.
 - ☁️ **Excalidraw+ workspace**: log in with your browser, then manage scenes, collections, share links, presentations, members and audit logs.
 - 🤖 **Made for scripts and AI agents**: JSON output, stdin and stdout, and `EXCALIDRAW_API_KEY`.

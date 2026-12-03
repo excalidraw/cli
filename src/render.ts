@@ -9,6 +9,7 @@ import { convertMermaidInBrowser } from "./mermaid-page.js";
 import { renderInBrowser, waitForEveryFontFace } from "./render-page.js";
 
 import type { Page, Route } from "playwright-core";
+import type { MermaidDiagramOptions } from "./layout/api.js";
 import type { ImageOptions } from "./schemas.js";
 
 // Excalidraw sizes lines and arrows to their points when it restores a scene, and so does the
@@ -352,14 +353,11 @@ export async function renderScene(
   return { warning };
 }
 
-export type MermaidOptions = BrowserOptions & {
-  elbow: boolean;
-  fontSize?: number;
-};
+export type MermaidOptions = BrowserOptions & MermaidDiagramOptions;
 
 /**
- * Converts a Mermaid definition into Excalidraw elements as the editor's Mermaid import does, and
- * optionally renders the result in the same browser session.
+ * Converts a Mermaid definition into Excalidraw elements as Excalidraw+'s MCP does, and optionally
+ * renders the result in the same browser session.
  */
 export async function convertMermaid(
   definition: string,
@@ -369,9 +367,14 @@ export async function convertMermaid(
   return withRenderPage(options, async ({ page }) => {
     const converted = await page.evaluate(convertMermaidInBrowser, {
       definition,
-      config: {
+      options: {
         elbow: options.elbow,
-        ...(options.fontSize !== undefined && { themeVariables: { fontSize: `${options.fontSize}px` } }),
+        fontSize: options.fontSize,
+        style: options.style,
+        colors: options.colors,
+        nodeSpacing: options.nodeSpacing,
+        rankSpacing: options.rankSpacing,
+        title: options.title,
       },
       mermaidUrl: MERMAID_URL,
       rendererUrl: RENDERER_URL,
@@ -388,6 +391,6 @@ export async function convertMermaid(
       files: converted.files,
     };
     const image = render ? await renderInPage(page, prepareScene(scene), null, render.format, render.options) : undefined;
-    return { scene, image };
+    return { scene, image, type: converted.type, editable: converted.editable };
   });
 }
