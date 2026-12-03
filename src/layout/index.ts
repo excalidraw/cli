@@ -1,6 +1,7 @@
-// Entry point of dist/mermaid.js, the browser bundle `excalidraw mermaid` loads next to the renderer
-// (see scripts/build-mermaid.mjs). Pele lays diagrams out, mermaid-to-excalidraw reads them from
-// Pele's SVG with DOMParser, and text is measured with the canvas, so all of it runs in the browser.
+// Entry point of dist/layout.js, the browser bundle `excalidraw mermaid` and `excalidraw check` load
+// next to the renderer (see scripts/build-layout.mjs). Pele lays diagrams out, mermaid-to-excalidraw
+// reads them from Pele's SVG with DOMParser, and text is measured with the canvas, so all of it runs
+// in the browser.
 import { getBindingGap, syncInvalidIndices } from "@excalidraw/element";
 import { syncArrowBoundElements } from "./elements";
 import { LIBRARY_CONVERTED_TYPES, MermaidSyntaxError } from "./mermaid-convert";
@@ -9,9 +10,40 @@ import { placeMermaidSkeletons } from "./mermaid-place";
 import { randomId } from "./elements";
 
 import type { ExcalidrawElement } from "./elements";
-import type { MermaidDiagramOptions, MermaidDiagramResult } from "./api";
+import { checkSceneLayout } from "./scene-check";
 
-export type { MermaidDiagramOptions, MermaidDiagramResult } from "./api";
+import type { CheckSceneOptions, CheckSceneResult, MermaidDiagramOptions, MermaidDiagramResult } from "./api";
+
+export type * from "./api";
+
+/** Budget of a check the CLI runs for its own output, such as a Mermaid diagram's. */
+const CHECK_BUDGET_MS = 10_000;
+
+/**
+ * The scene's layout problems, as Excalidraw+'s MCP reports them after a write: text sticking out
+ * of shapes, arrows through shapes or on top of each other, overlapping labels, and more, each with
+ * the elements it's about and a fix.
+ */
+export function checkScene(elements: readonly ExcalidrawElement[], options: CheckSceneOptions = {}): CheckSceneResult {
+  const live = elements.filter((element) => !element.isDeleted);
+  let focusIds = options.elementIds ? new Set(options.elementIds) : undefined;
+  if (options.frameId !== undefined) {
+    const inFrame = live.filter((element) => element.id === options.frameId || element.frameId === options.frameId);
+    // Labels go with their shapes
+    const ids = new Set(inFrame.map((element) => element.id));
+    for (const element of live) {
+      if (element.containerId && ids.has(element.containerId)) {
+        ids.add(element.id);
+      }
+    }
+    focusIds = focusIds ? new Set([...focusIds].filter((id) => ids.has(id))) : ids;
+  }
+  return checkSceneLayout(live, {
+    focusIds,
+    maxIssues: options.maxIssues,
+    budgetMs: options.budgetMs ?? CHECK_BUDGET_MS,
+  });
+}
 
 /**
  * Converts a Mermaid definition into Excalidraw elements as Excalidraw+'s MCP does
@@ -52,12 +84,14 @@ export async function convertMermaidDiagram(
     origin: { x: 0, y: 0 },
   });
   const { elements } = syncArrowBoundElements(convertReferencedSkeletons(skeletons));
+  const finished = syncInvalidIndices(finishElements(elements) as never) as unknown as ExcalidrawElement[];
 
   return {
     type: build.conversion.type,
     editable: build.editable,
-    elements: syncInvalidIndices(finishElements(elements) as never) as unknown as ExcalidrawElement[],
+    elements: finished,
     files: build.files ?? {},
+    layoutIssues: checkScene(finished, { maxIssues: 10 }).issues,
   };
 }
 

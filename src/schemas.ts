@@ -273,6 +273,17 @@ export const MermaidOptionsSchema = ImageOptionsSchema.extend({
   title: z.string().max(120).optional(),
 });
 
+export const CheckOptionsSchema = ImageOptionsSchema.pick({ browserPath: true, timeout: true, fontsUrl: true }).extend({
+  frameId: z.string().min(1).optional(),
+  elementIds: z
+    .string()
+    .transform((value) => value.split(",").map((id) => id.trim()).filter(Boolean))
+    .pipe(z.array(z.string()).min(1, "expected at least one element ID"))
+    .optional(),
+  maxIssues: z.coerce.number().int().min(1).max(1000).optional(),
+  strict: z.boolean().default(false),
+});
+
 export const JsonObjectSchema = z.record(z.string(), z.unknown());
 
 export const McpCallOptionsSchema = z

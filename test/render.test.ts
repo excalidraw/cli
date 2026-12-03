@@ -723,7 +723,10 @@ test("mermaid lays a flowchart out as editable, colored elements sized to their 
   const out = join(directory, "flow.excalidraw");
   const { stdout } = await runCli(["mermaid", input, "--out", out]);
   const summary = JSON.parse(stdout);
-  assert.deepEqual({ ...summary, elements: undefined }, { path: out, mimeType: "application/vnd.excalidraw+json", elements: undefined });
+  assert.deepEqual(
+    { ...summary, elements: undefined },
+    { path: out, mimeType: "application/vnd.excalidraw+json", elements: undefined, layoutIssues: [] },
+  );
   const scene = JSON.parse(await readFile(out, "utf8"));
   assert.equal(scene.type, "excalidraw");
   assert.equal(summary.elements, scene.elements.length);
@@ -856,6 +859,84 @@ test("mermaid renders sequence diagrams with actors and blocks, and render accep
   const draw = async (height: number) =>
     (await runPngCli(["render", "-", "--out", "-"], { type: "excalidraw", elements: [{ ...line, height }] })).stdout;
   assert.deepEqual(await draw(-50), await draw(50));
+});
+
+test("check reports layout problems with their elements and fixes, and fails on errors", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "excalidraw-check-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const { elements: [, rect] } = renderFixture();
+  const shape = (id: string, x: number, extra: Record<string, unknown> = {}) =>
+    ({ ...rect!, id, x, y: 0, width: 100, height: 60, frameId: null, boundElements: null, ...extra });
+  const label = {
+    ...shape("label", 5, { type: "text", y: 17, width: 300, height: 25 }),
+    text: "A label far too long for its box",
+    originalText: "A label far too long for its box",
+    fontSize: 20,
+    fontFamily: 5,
+    textAlign: "center",
+    verticalAlign: "middle",
+    containerId: "box",
+    lineHeight: 1.25,
+  };
+  const arrow = {
+    ...shape("arrow", 100, { type: "arrow", y: 30, width: 200, height: 0 }),
+    points: [[0, 0], [200, 0]],
+    startBinding: null,
+    endBinding: null,
+    startArrowhead: null,
+    endArrowhead: "arrow",
+  };
+  const scene = {
+    type: "excalidraw",
+    elements: [
+      shape("box", 0, { boundElements: [{ id: "label", type: "text" }] }),
+      label,
+      shape("target", 300),
+      shape("between", 150, { y: -10, width: 80, height: 80 }),
+      arrow,
+    ],
+  };
+  const input = join(directory, "scene.excalidraw");
+  await writeFile(input, JSON.stringify(scene));
+
+  // check prints its JSON whatever it found, and exits with status 1 on errors (or any issue with --strict).
+  type Issue = { type: string; severity: string; elementIds: string[]; message: string };
+  const check = (args: string[], input?: unknown) =>
+    runCli(["check", ...args], input).then(
+      ({ stdout }) => ({ code: 0, ...(JSON.parse(stdout) as { issues: Issue[]; total: number }) }),
+      (error: unknown) => {
+        assertExecError(error);
+        return { code: error.code, ...(JSON.parse(error.stdout as string) as { issues: Issue[]; total: number }) };
+      },
+    );
+
+  const failed = await check([input]);
+  assert.equal(failed.code, 1);
+  const byType = new Map(failed.issues.map((issue) => [issue.type, issue]));
+  assert.deepEqual(byType.get("text_overflow")?.elementIds, ["box", "label"]);
+  assert.equal(byType.get("text_overflow")?.severity, "error");
+  assert.deepEqual(byType.get("arrow_through_shape")?.elementIds, ["arrow", "between"]);
+  assert.equal(byType.get("unbound_arrow_end")?.severity, "warning");
+  assert.match(byType.get("unbound_arrow_end")!.message, /endBinding/);
+  assert.equal(failed.total, failed.issues.length);
+
+  // Narrowed to the elements asked about, from stdin
+  const focused = await check(["-", "--element-ids", "box"], scene);
+  assert.deepEqual(focused.issues.map((issue) => issue.type), ["text_overflow"]);
+
+  // Warnings alone fail only with --strict.
+  const warningOnly = { ...scene, elements: [shape("target", 300), arrow] };
+  const warned = await check(["-"], warningOnly);
+  assert.deepEqual([warned.code, warned.issues.map((issue) => issue.type)], [0, ["unbound_arrow_end"]]);
+  assert.equal((await check(["-", "--strict"], warningOnly)).code, 1);
+
+  // A diagram from mermaid passes, and mermaid lists the same issues it would report.
+  const flow = join(directory, "flow.mmd");
+  await writeFile(flow, "flowchart LR\n  A[Plan] --> B{Ready?}\n  B -->|yes| C[Ship]\n  B -->|no| A\n");
+  const out = join(directory, "flow.excalidraw");
+  const summary = JSON.parse((await runCli(["mermaid", flow, "--out", out])).stdout);
+  assert.deepEqual(summary.layoutIssues, []);
+  assert.deepEqual(JSON.parse((await runCli(["check", out, "--strict"])).stdout), { issues: [], total: 0 });
 });
 
 test("mermaid reports syntax errors with their position", async (t) => {

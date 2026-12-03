@@ -189,11 +189,40 @@ test("mermaid rejects empty input and conflicting formats before starting a brow
     { definition: "  \n", args: ["--out", join(directory, "flow.excalidraw")], error: /The Mermaid definition is empty/ },
     { definition: "graph LR; A-->B", args: ["--out", join(directory, "flow.png"), "--format", "svg"], error: /--format svg doesn't match/ },
     { definition: "graph LR; A-->B", args: ["--out", join(directory, "flow.png"), "--font-size", "2"], error: /^--font-size: Too small/m },
+    { definition: "graph LR; A-->B", args: ["--out", join(directory, "flow.png"), "--style", "neat"], error: /^--style: /m },
+    { definition: "graph LR; A-->B", args: ["--out", join(directory, "flow.png"), "--rank-spacing", "5"], error: /^--rank-spacing: Too small/m },
   ];
   for (const item of cases) {
     await writeFile(input, item.definition);
     await assert.rejects(
       execFileAsync(process.execPath, [cliPath, "mermaid", input, ...item.args, "--browser-path", "missing-browser"], {
+        env: cliEnv({ EXCALIDRAW_BROWSER_PATH: "" }),
+      }),
+      (error: unknown) => {
+        assertExecError(error);
+        assert.equal(error.code, 1);
+        assert.match(error.stderr, item.error);
+        return true;
+      },
+    );
+  }
+});
+
+test("check rejects invalid scenes and options before starting a browser", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "excalidraw-check-validation-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const input = join(directory, "scene.excalidraw");
+  const fixture = renderFixture();
+  const cases = [
+    { scene: {}, args: [], error: /^elements: /m },
+    { scene: fixture, args: ["--frame-id", "missing"], error: /Frame not found: missing/ },
+    { scene: fixture, args: ["--max-issues", "0"], error: /^--max-issues: Too small/m },
+    { scene: fixture, args: ["--element-ids", " , "], error: /^--element-ids: expected at least one element ID/m },
+  ];
+  for (const item of cases) {
+    await writeFile(input, JSON.stringify(item.scene));
+    await assert.rejects(
+      execFileAsync(process.execPath, [cliPath, "check", input, ...item.args, "--browser-path", "missing-browser"], {
         env: cliEnv({ EXCALIDRAW_BROWSER_PATH: "" }),
       }),
       (error: unknown) => {

@@ -28,7 +28,7 @@
   },
   "scripts": {
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
-    "build": "pnpm run clean && tsc -p tsconfig.json && tsc -p tsconfig.layout.json && node scripts/build.mjs && node scripts/build-renderer.mjs && node scripts/build-mermaid.mjs && node scripts/build-reference.mjs",
+    "build": "pnpm run clean && tsc -p tsconfig.json && tsc -p tsconfig.layout.json && node scripts/build.mjs && node scripts/build-renderer.mjs && node scripts/build-layout.mjs && node scripts/build-reference.mjs",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.layout.json && pnpm run typecheck:test",
     "typecheck:test": "tsc -p tsconfig.test.json",
     "test": "pnpm run build && pnpm run typecheck:test && node --test test/integration.test.ts test/features.test.ts test/oauth.test.ts test/update.test.ts test/render-validation.test.ts test/reference.test.ts test/mcp.test.ts",

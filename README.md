@@ -24,6 +24,7 @@ Render Excalidraw drawings and Mermaid diagrams from your terminal, free and wit
 - 🖼️ **Render to PNG or SVG**: any `.excalidraw` file, light or dark, transparent, up to 16× scale.
 - 🎞️ **Export slides**: each frame to its own image, in presentation order.
 - 🧜 **Mermaid to Excalidraw**: flowcharts, sequence, class, ER and state diagrams, mind maps, Gantt charts, quadrant charts and timelines become editable shapes, laid out and colored as the Excalidraw+ MCP does.
+- 🩺 **Layout check**: `excalidraw check` finds text that doesn't fit, arrows through shapes and other layout problems, as the Excalidraw+ MCP reports them.
 - 🔒 **Runs locally**: uses the browser you already have. Nothing is uploaded, no account needed.
 - ☁️ **Excalidraw+ workspace**: log in with your browser, then manage scenes, collections, share links, presentations, members and audit logs.
 - 🤖 **Made for scripts and AI agents**: JSON output, stdin and stdout, and `EXCALIDRAW_API_KEY`.
@@ -44,6 +45,7 @@ Or run it without installing: `npx @excalidraw/cli --help`. Requires Node.js 22 
 excalidraw render drawing.excalidraw --out drawing.png
 excalidraw render deck.excalidraw --all-frames --out slides/
 excalidraw mermaid flow.mmd --out flow.excalidraw
+excalidraw check flow.excalidraw
 
 # With Excalidraw+
 excalidraw login --web    # log in with your browser

@@ -5,11 +5,11 @@ import { z } from "zod/v4";
 import { findBrowser } from "./browser.js";
 import { createFontLoader } from "./fonts.js";
 import { PROXY_VARIABLE } from "./http.js";
-import { convertMermaidInBrowser } from "./mermaid-page.js";
+import { checkSceneInBrowser, convertMermaidInBrowser } from "./layout-page.js";
 import { renderInBrowser, waitForEveryFontFace } from "./render-page.js";
 
 import type { Page, Route } from "playwright-core";
-import type { MermaidDiagramOptions } from "./layout/api.js";
+import type { CheckSceneOptions, MermaidDiagramOptions } from "./layout/api.js";
 import type { ImageOptions } from "./schemas.js";
 
 // Excalidraw sizes lines and arrows to their points when it restores a scene, and so does the
@@ -49,7 +49,7 @@ const FONT_PATH = /^\/fonts\/[0-9a-f]{64}\.woff2$/;
 // The font-subsetting WebAssembly SVG exports use, stored as base64 (see scripts/build-renderer.mjs).
 const WASM_PATH = /^\/wasm\/\d+$/;
 const RENDERER_URL = `${ORIGIN}/renderer.js`;
-const MERMAID_URL = `${ORIGIN}/mermaid.js`;
+const LAYOUT_URL = `${ORIGIN}/layout.js`;
 
 const SceneSchema = z.object({
   elements: z.array(ElementSchema),
@@ -168,7 +168,7 @@ async function withRenderPage<T>(options: BrowserOptions, fn: (context: RenderPa
   // The build writes the @excalidraw/utils browser bundle, the Mermaid converter, its WebAssembly
   // and the fonts next to this file.
   const files = (pathname: string) =>
-    pathname === "/renderer.js" || pathname === "/mermaid.js"
+    pathname === "/renderer.js" || pathname === "/layout.js"
       ? { url: new URL(`.${pathname}`, import.meta.url), contentType: "text/javascript" }
       : WASM_PATH.test(pathname)
         ? { url: new URL(`.${pathname}.txt`, import.meta.url), contentType: "text/plain" }
@@ -376,7 +376,7 @@ export async function convertMermaid(
         rankSpacing: options.rankSpacing,
         title: options.title,
       },
-      mermaidUrl: MERMAID_URL,
+      layoutUrl: LAYOUT_URL,
       rendererUrl: RENDERER_URL,
     });
     if ("error" in converted) {
@@ -391,6 +391,30 @@ export async function convertMermaid(
       files: converted.files,
     };
     const image = render ? await renderInPage(page, prepareScene(scene), null, render.format, render.options) : undefined;
-    return { scene, image, type: converted.type, editable: converted.editable };
+    return { scene, image, type: converted.type, editable: converted.editable, layoutIssues: converted.layoutIssues };
   });
+}
+
+/**
+ * Checks a scene's layout as Excalidraw+'s MCP does after a write, in a browser page, which
+ * measures the text with the fonts it's drawn in.
+ */
+export async function checkScene(input: unknown, options: BrowserOptions & CheckSceneOptions) {
+  const scene = SceneSchema.parse(input);
+  if (options.frameId !== undefined) {
+    findFrame({ elements: scene.elements.filter((element) => !element.isDeleted), appState: {}, files: {} }, options.frameId);
+  }
+  return withRenderPage(options, ({ page }) =>
+    page.evaluate(checkSceneInBrowser, {
+      elements: scene.elements,
+      options: {
+        elementIds: options.elementIds,
+        frameId: options.frameId,
+        maxIssues: options.maxIssues,
+        budgetMs: options.budgetMs,
+      },
+      layoutUrl: LAYOUT_URL,
+      rendererUrl: RENDERER_URL,
+    }),
+  );
 }

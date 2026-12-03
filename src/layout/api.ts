@@ -1,4 +1,4 @@
-// What dist/mermaid.js takes and returns. Kept free of imports: the CLI's Node code, which
+// What dist/layout.js takes and returns. Kept free of imports: the CLI's Node code, which
 // TypeScript checks with other settings, reads these types too.
 
 export interface MermaidDiagramOptions {
@@ -24,5 +24,33 @@ export type MermaidDiagramResult =
       editable: boolean;
       elements: unknown[];
       files: Record<string, { id: string; mimeType: string; dataURL: string; created: number }>;
+      /** What the layout check found in the diagram (at most 10). */
+      layoutIssues: LayoutIssue[];
     }
   | { error: string };
+
+/** A layout problem `checkScene` found, and how to fix it. */
+export interface LayoutIssue {
+  type: string;
+  severity: "error" | "warning";
+  elementIds: string[];
+  message: string;
+  /** "generator" when it involves a generated diagram, chart or table; "freeform" otherwise. */
+  source?: "generator" | "freeform";
+}
+
+export interface CheckSceneOptions {
+  /** Only report issues that involve one of these elements. */
+  elementIds?: string[];
+  /** Only check this frame and what's in it. */
+  frameId?: string;
+  /** Most issues to list; `total` counts them all. */
+  maxIssues?: number;
+  /** Stop checking after this long, in ms; the result then says it is incomplete. */
+  budgetMs?: number;
+}
+
+export interface CheckSceneResult {
+  issues: LayoutIssue[];
+  total: number;
+}

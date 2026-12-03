@@ -6,7 +6,7 @@ import { apiPath, getClient } from "../client.js";
 import { getOutputOptions } from "../config.js";
 import { readJsonFile, readTextFile, STDIO_PATH, writeOutputFile } from "../io.js";
 import { emitOutput } from "../output.js";
-import { MermaidOptionsSchema, RenderOptionsSchema, parseOptions } from "../schemas.js";
+import { CheckOptionsSchema, MermaidOptionsSchema, RenderOptionsSchema, parseOptions } from "../schemas.js";
 
 import type { RenderedImage, RenderFormat } from "../render.js";
 import type { RenderOptions } from "../schemas.js";
@@ -321,7 +321,54 @@ NOTES
       }
       await writeOutputFile(parsed.out, result.scene);
       if (parsed.out !== STDIO_PATH) {
-        emitOutput(command, { ...summary, elements: result.scene.elements.length });
+        emitOutput(command, { ...summary, elements: result.scene.elements.length, layoutIssues: result.layoutIssues });
+      }
+    });
+}
+
+export function registerCheckCommand(program: Command) {
+  withBrowserOptions(
+    program
+      .command("check")
+      .summary("Find layout problems in a local Excalidraw file")
+      .description(
+        "Check a scene's layout as the Excalidraw+ MCP does after every write: text that doesn't fit its shape, arrows through shapes or on top of each other, overlapping labels and shapes, and more. Each issue names its elements and how to fix it. Runs locally with an installed browser; no account or API key is required.",
+      )
+      .argument("<file>", "Excalidraw scene JSON file, or - to read stdin")
+      .option("--frame-id <id>", "check only this frame and what's in it")
+      .option("--element-ids <ids>", "comma-separated IDs: report only issues that involve these elements")
+      .option("--max-issues <n>", "most issues to list, 1 to 1000; default 30")
+      .option("--strict", "exit with status 1 when there are warnings, not only errors"),
+  )
+    .addHelpText(
+      "after",
+      `
+EXAMPLES
+  $ excalidraw check drawing.excalidraw
+  $ excalidraw check deck.excalidraw --frame-id <frameId>
+  $ excalidraw scenes content get <sceneId> --out - | excalidraw check -
+  $ excalidraw mermaid flow.mmd --out flow.excalidraw && excalidraw check flow.excalidraw --strict
+
+NOTES
+  Prints {"issues": [...], "total": n}. Each issue has a type, a severity (error or warning), the IDs of the elements it's about, and a message with the fix.
+  Exits with status 1 when an issue is an error, or with --strict, any issue, so scripts and agents can stop on them.
+  Uses an installed Chrome, Chromium, Edge or Firefox to measure text in the fonts it's drawn with. Nothing is uploaded.
+  More: https://plus.excalidraw.com/docs/cli/scene-content#checking-the-layout
+`,
+    )
+    .action(async (file: string, options, command: Command) => {
+      const parsed = parseOptions(CheckOptionsSchema, options);
+      getOutputOptions(command.optsWithGlobals());
+      const scene = await readJsonFile(file);
+      const { checkScene } = await import("../render.js");
+      const { result, warning } = await checkScene(scene, parsed);
+      warn(warning);
+      emitOutput(command, result);
+      const failing = result.issues.filter(
+        (issue) => issue.severity === "error" || (parsed.strict && issue.type !== "check_incomplete"),
+      );
+      if (failing.length > 0) {
+        process.exitCode = 1;
       }
     });
 }
