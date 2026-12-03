@@ -57,8 +57,21 @@ export async function convertMermaidInBrowser({
     parsed = await parse(source);
   }
 
+  // The converter stores a line drawn up or to the left (a sequence diagram's actor or block border)
+  // with a negative width or height. Excalidraw sizes lines to their points when it opens the file;
+  // size them that way here too, so the file reads the same in tools that don't.
+  const elements = convertToExcalidrawElements(parsed.elements, { regenerateIds: true }).map((element) => {
+    if (element.type !== "line" && element.type !== "arrow") {
+      return element;
+    }
+    const points = element.points as readonly (readonly [number, number])[];
+    const xs = points.map(([x]) => x);
+    const ys = points.map(([, y]) => y);
+    return { ...element, width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
+  });
+
   return {
-    elements: convertToExcalidrawElements(parsed.elements, { regenerateIds: true }) as unknown[],
+    elements: elements as unknown[],
     files: (parsed.files ?? {}) as Record<string, { dataURL: string }>,
   };
 }
