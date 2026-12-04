@@ -714,7 +714,7 @@ test("--all-frames renders each frame in presentation order into the --out direc
   assert.match(await readFile(join(out, "02-example.svg"), "utf8"), /^<svg /);
 });
 
-test("mermaid converts a diagram into editable elements sized to their labels, or renders it", async (t) => {
+test("mermaid lays a flowchart out as editable, colored elements sized to their labels, or renders it", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "excalidraw-mermaid-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const input = join(directory, "flow.mmd");
@@ -723,7 +723,10 @@ test("mermaid converts a diagram into editable elements sized to their labels, o
   const out = join(directory, "flow.excalidraw");
   const { stdout } = await runCli(["mermaid", input, "--out", out]);
   const summary = JSON.parse(stdout);
-  assert.deepEqual({ ...summary, elements: undefined }, { path: out, mimeType: "application/vnd.excalidraw+json", elements: undefined });
+  assert.deepEqual(
+    { ...summary, elements: undefined },
+    { path: out, mimeType: "application/vnd.excalidraw+json", elements: undefined, layoutIssues: [] },
+  );
   const scene = JSON.parse(await readFile(out, "utf8"));
   assert.equal(scene.type, "excalidraw");
   assert.equal(summary.elements, scene.elements.length);
@@ -735,7 +738,27 @@ test("mermaid converts a diagram into editable elements sized to their labels, o
   assert.equal(container.type, "rectangle");
   // Measured in Excalifont: the label fills most of its box instead of a fallback font's narrower width.
   assert.ok(label.width > 150 && label.width < container.width, `label ${label.width}, box ${container.width}`);
-  assert.equal(scene.elements.filter((element: { type: string }) => element.type === "arrow").length, 2);
+  // Flowchart edges are elbow arrows bound to both shapes, which list them, with filled heads.
+  const arrows = scene.elements.filter((element: { type: string }) => element.type === "arrow");
+  assert.equal(arrows.length, 2);
+  for (const arrow of arrows) {
+    assert.equal(arrow.elbowed, true);
+    assert.equal(arrow.endArrowhead, "triangle");
+    for (const binding of [arrow.startBinding, arrow.endBinding]) {
+      const target = byId.get(binding.elementId) as { boundElements: { id: string }[] };
+      assert.ok(target.boundElements.some((bound) => bound.id === arrow.id));
+      assert.equal(binding.gap, undefined, "elbow arrows keep their fixed-point bindings");
+    }
+  }
+  // Colored by meaning: the decision is amber, unlike the plain steps.
+  const fill = (text: string) =>
+    (byId.get(texts.find((label: { text: string }) => label.text === text).containerId) as { backgroundColor: string }).backgroundColor;
+  assert.notEqual(fill("Decide"), fill("Done"));
+  assert.notEqual(fill("Decide"), "transparent");
+  // Every element carries a z-order index, and the definition is stored as Excalidraw+'s MCP stores it.
+  assert.ok(scene.elements.every((element: { index?: string }) => typeof element.index === "string"));
+  const stored = scene.elements.find((element: { customData?: { mcpDiagram?: unknown } }) => element.customData?.mcpDiagram);
+  assert.equal(stored.customData.mcpDiagram.mermaid, await readFile(input, "utf8"));
 
   const png = join(directory, "flow.png");
   const rendered = JSON.parse((await runCli(["mermaid", input, "--out", png, "--scale", "2"])).stdout);
@@ -744,11 +767,39 @@ test("mermaid converts a diagram into editable elements sized to their labels, o
   assert.deepEqual([image.width, image.height], [rendered.width, rendered.height]);
   assert.ok(image.width > 600);
 
-  const svg = await runCli(["mermaid", input, "--out", "-", "--format", "svg", "--elbow"]);
+  const svg = await runCli(["mermaid", input, "--out", "-", "--format", "svg", "--style", "clean", "--title", "Flow"]);
   assert.match(svg.stdout, /^<svg /);
+  // --elbow, which elbow arrows needed before they became the default, still works.
+  await runCli(["mermaid", input, "--out", "-", "--elbow"]);
+
+  const plain = JSON.parse((await runCli(["mermaid", input, "--out", "-", "--no-elbow", "--colors", "none"])).stdout);
+  const plainArrows = plain.elements.filter((element: { type: string }) => element.type === "arrow");
+  assert.equal(plainArrows.length, 2);
+  const plainById = new Map(plain.elements.map((element: { id: string }) => [element.id, element]));
+  for (const arrow of plainArrows) {
+    assert.notEqual(arrow.elbowed, true);
+    // Excalidraw 0.18.1 keeps arrows this far from their shapes when one moves only if the binding says so.
+    for (const binding of [arrow.startBinding, arrow.endBinding]) {
+      const target = plainById.get(binding.elementId) as { strokeWidth: number };
+      assert.equal(binding.mode, "orbit");
+      assert.equal(binding.gap, 5 + target.strokeWidth / 2);
+    }
+  }
+  const fills = new Set(
+    plain.elements
+      .filter((element: { type: string }) => element.type !== "text" && element.type !== "arrow")
+      .map((element: { backgroundColor: string }) => element.backgroundColor),
+  );
+  assert.deepEqual([...fills], ["#ffffff"], "--colors none keeps Mermaid's own colors");
+
+  const clean = JSON.parse((await runCli(["mermaid", input, "--out", "-", "--style", "clean", "--title", "Flow"])).stdout);
+  const title = clean.elements.find((element: { type: string; text?: string }) => element.text === "Flow");
+  assert.ok(title, "--title draws a title");
+  assert.ok(clean.elements.every((element: { type: string; roughness?: number }) => element.type === "text" || element.roughness === 0));
+  assert.ok(clean.elements.filter((element: { type: string }) => element.type === "text").every((text: { fontFamily: number }) => text.fontFamily === 6));
 });
 
-test("mermaid turns Gantt charts and timelines into editable elements, and other types such as pie charts into an image", async (t) => {
+test("mermaid turns Gantt charts, timelines and mind maps into editable elements, and other types such as pie charts into an image", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "excalidraw-mermaid-types-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const convert = async (name: string, definition: string) => {
@@ -774,8 +825,283 @@ test("mermaid turns Gantt charts and timelines into editable elements, and other
   assert.ok(!timeline.types.has("image"));
   assert.deepEqual(timeline.texts.sort(), ["2025", "2026", "CLI 0.1", "CLI 0.3", "Releases"]);
 
+  const mindmap = await convert("mindmap", "mindmap\n  root((CLI))\n    Render\n      PNG\n    Mermaid\n");
+  assert.ok(!mindmap.types.has("image"));
+  assert.deepEqual(mindmap.texts.sort(), ["CLI", "Mermaid", "PNG", "Render"]);
+
+  // The image leaves its title out: the title is editable text above it.
   const pie = await convert("pie", 'pie title Pets\n  "Dogs" : 3\n  "Cats" : 2\n');
-  assert.deepEqual([...pie.types], ["image"]);
+  assert.deepEqual([...pie.types].sort(), ["image", "text"]);
+  assert.deepEqual(pie.texts, ["Pets"]);
+});
+
+test("mermaid renders sequence diagrams with actors and blocks, and render accepts lines sized negatively", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "excalidraw-mermaid-sequence-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const input = join(directory, "sequence.mmd");
+  // The actor's stick figure and the loop's border include lines drawn up or to the left.
+  await writeFile(input, "sequenceDiagram\n  actor Alice\n  Alice->>Bob: Hi\n  loop Daily\n    Bob->>Alice: Hello\n  end\n");
+
+  for (const name of ["sequence.png", "sequence.svg"]) {
+    const { stdout } = await runCli(["mermaid", input, "--out", join(directory, name)]);
+    assert.ok(JSON.parse(stdout).width > 0, name);
+  }
+  const scene = join(directory, "sequence.excalidraw");
+  await runCli(["mermaid", input, "--out", scene]);
+  const { elements } = JSON.parse(await readFile(scene, "utf8")) as { elements: { width: number; height: number }[] };
+  assert.ok(elements.every((element) => element.width >= 0 && element.height >= 0), "the file sizes lines to their points");
+  const rendered = JSON.parse((await runCli(["render", scene, "--out", join(directory, "rendered.png")])).stdout);
+  assert.equal(rendered.mimeType, "image/png");
+
+  // Files from other tools can store a line drawn upwards with a negative height: the renderer sizes
+  // it to its points, whatever it carries.
+  const line = { ...renderFixture().elements[1]!, type: "line", frameId: null, x: 0, y: 0, points: [[0, 0], [100, -50]], width: 100 };
+  const draw = async (height: number) =>
+    (await runPngCli(["render", "-", "--out", "-"], { type: "excalidraw", elements: [{ ...line, height }] })).stdout;
+  assert.deepEqual(await draw(-50), await draw(50));
+});
+
+test("check reports layout problems with their elements and fixes, and fails on errors", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "excalidraw-check-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const { elements: [, rect] } = renderFixture();
+  const shape = (id: string, x: number, extra: Record<string, unknown> = {}) =>
+    ({ ...rect!, id, x, y: 0, width: 100, height: 60, frameId: null, boundElements: null, ...extra });
+  const label = {
+    ...shape("label", 5, { type: "text", y: 17, width: 300, height: 25 }),
+    text: "A label far too long for its box",
+    originalText: "A label far too long for its box",
+    fontSize: 20,
+    fontFamily: 5,
+    textAlign: "center",
+    verticalAlign: "middle",
+    containerId: "box",
+    lineHeight: 1.25,
+  };
+  const arrow = {
+    ...shape("arrow", 100, { type: "arrow", y: 30, width: 200, height: 0 }),
+    points: [[0, 0], [200, 0]],
+    startBinding: null,
+    endBinding: null,
+    startArrowhead: null,
+    endArrowhead: "arrow",
+  };
+  const scene = {
+    type: "excalidraw",
+    elements: [
+      shape("box", 0, { boundElements: [{ id: "label", type: "text" }] }),
+      label,
+      shape("target", 300),
+      shape("between", 150, { y: -10, width: 80, height: 80 }),
+      arrow,
+    ],
+  };
+  const input = join(directory, "scene.excalidraw");
+  await writeFile(input, JSON.stringify(scene));
+
+  // check prints its JSON whatever it found, and exits with status 1 on errors (or any issue with --strict).
+  type Issue = { type: string; severity: string; elementIds: string[]; message: string };
+  const check = (args: string[], input?: unknown) =>
+    runCli(["check", ...args], input).then(
+      ({ stdout }) => ({ code: 0, ...(JSON.parse(stdout) as { issues: Issue[]; total: number }) }),
+      (error: unknown) => {
+        assertExecError(error);
+        return { code: error.code, ...(JSON.parse(error.stdout as string) as { issues: Issue[]; total: number }) };
+      },
+    );
+
+  const failed = await check([input]);
+  assert.equal(failed.code, 1);
+  const byType = new Map(failed.issues.map((issue) => [issue.type, issue]));
+  assert.deepEqual(byType.get("text_overflow")?.elementIds, ["box", "label"]);
+  assert.equal(byType.get("text_overflow")?.severity, "error");
+  assert.deepEqual(byType.get("arrow_through_shape")?.elementIds, ["arrow", "between"]);
+  assert.equal(byType.get("unbound_arrow_end")?.severity, "warning");
+  assert.match(byType.get("unbound_arrow_end")!.message, /endBinding/);
+  assert.equal(failed.total, failed.issues.length);
+
+  // Narrowed to the elements asked about, from stdin
+  const focused = await check(["-", "--element-ids", "box"], scene);
+  assert.deepEqual(focused.issues.map((issue) => issue.type), ["text_overflow"]);
+
+  // Warnings alone fail only with --strict.
+  const warningOnly = { ...scene, elements: [shape("target", 300), arrow] };
+  const warned = await check(["-"], warningOnly);
+  assert.deepEqual([warned.code, warned.issues.map((issue) => issue.type)], [0, ["unbound_arrow_end"]]);
+  assert.equal((await check(["-", "--strict"], warningOnly)).code, 1);
+
+  // A diagram from mermaid passes, and mermaid lists the same issues it would report.
+  const flow = join(directory, "flow.mmd");
+  await writeFile(flow, "flowchart LR\n  A[Plan] --> B{Ready?}\n  B -->|yes| C[Ship]\n  B -->|no| A\n");
+  const out = join(directory, "flow.excalidraw");
+  const summary = JSON.parse((await runCli(["mermaid", flow, "--out", out])).stdout);
+  assert.deepEqual(summary.layoutIssues, []);
+  assert.deepEqual(JSON.parse((await runCli(["check", out, "--strict"])).stdout), { issues: [], total: 0 });
+});
+
+test("element skeletons are converted as the Excalidraw+ MCP adds them, for render, check and scene uploads", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "excalidraw-skeletons-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  type Element = { id: string; type: string; version: number; text?: string; containerId?: string | null; width: number; height: number; index?: string } & Record<string, any>;
+  const skeletons = {
+    elements: [
+      { type: "rectangle", id: "api", x: 0, y: 0, width: 120, height: 50, label: { text: "API" } },
+      { type: "circle", id: "db", x: 360, y: 0, width: 140, height: 70, label: "Data" },
+      { type: "arrow", x: 130, y: 25, points: [[0, 0], [220, 0]], start: { id: "api" }, end: { id: "db" }, label: { text: "SQL" } },
+    ],
+  };
+
+  // render --out .excalidraw writes the converted scene; corrections go to stderr.
+  const out = join(directory, "scene.excalidraw");
+  const converted = await runCli(["render", "-", "--out", out], skeletons);
+  assert.match(converted.stderr, /elements\[1\] was corrected: type "circle" is "ellipse"; label must be an object/);
+  const scene = JSON.parse(await readFile(out, "utf8")) as { type: string; elements: Element[] };
+  assert.equal(scene.type, "excalidraw");
+  const byId = new Map(scene.elements.map((element) => [element.id, element]));
+  // The ids the file gave are kept, labels are bound text, and the arrow binds both shapes, which list it.
+  assert.equal(byId.get("api")?.type, "rectangle");
+  assert.equal(byId.get("db")?.type, "ellipse");
+  const label = scene.elements.find((element) => element.text === "API")!;
+  assert.equal(label.containerId, "api");
+  const arrow = scene.elements.find((element) => element.type === "arrow")!;
+  assert.deepEqual([arrow.startBinding.elementId, arrow.endBinding.elementId], ["api", "db"]);
+  assert.ok(byId.get("db")!.boundElements.some((bound: { id: string }) => bound.id === arrow.id));
+  assert.ok(scene.elements.every((element) => typeof element.version === "number" && typeof element.index === "string"));
+
+  // The converted scene and the skeletons render alike, and check reads skeletons too.
+  const fromSkeletons = await runPngCli(["render", "-", "--out", "-"], skeletons);
+  assert.ok(readStdoutPng(fromSkeletons.stdout).width > 400);
+  const checked = JSON.parse((await runCli(["check", "-"], skeletons)).stdout);
+  assert.equal(checked.total, checked.issues.length);
+
+  // A patch's skeletons can bind to what the scene has: the shape it binds to is sent too, listing the arrow.
+  const existing = scene.elements;
+  const patches: { elements: Element[] }[] = [];
+  const server = createServer((request, response) => {
+    let body = "";
+    request.on("data", (chunk) => (body += chunk));
+    request.on("end", () => {
+      response.setHeader("content-type", "application/json");
+      if (request.method === "GET") {
+        response.end(JSON.stringify({ type: "excalidraw", version: 2, elements: existing, appState: {}, files: {} }));
+        return;
+      }
+      patches.push(JSON.parse(body));
+      response.end(JSON.stringify({ sceneVersion: 2 }));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const patch = join(directory, "patch.json");
+  await writeFile(
+    patch,
+    JSON.stringify({
+      elements: [
+        { type: "rectangle", tempId: "cache", x: 360, y: 160, width: 140, height: 60, label: { text: "Cache" } },
+        { type: "arrow", x: 430, y: 80, points: [[0, 0], [0, 70]], start: { id: "db" }, end: { id: "cache" } },
+      ],
+    }),
+  );
+  await runCli(
+    ["scenes", "content", "patch", "scene_1", "--file", patch, "--api-url", `http://127.0.0.1:${address.port}`],
+    undefined,
+    { env: { EXCALIDRAW_API_KEY: "test-key" } },
+  );
+  assert.equal(patches.length, 1);
+  const sent = patches[0]!.elements;
+  const sentArrow = sent.find((element) => element.type === "arrow")!;
+  const cache = sent.find((element) => element.type === "rectangle")!;
+  assert.notEqual(cache.id, "cache", "a tempId gets a fresh id, as in the MCP");
+  assert.deepEqual([sentArrow.startBinding.elementId, sentArrow.endBinding.elementId], ["db", cache.id]);
+  const db = sent.find((element) => element.id === "db")!;
+  assert.ok(db.version > byId.get("db")!.version, "the shape the arrow binds to is sent with a higher version");
+  assert.ok(db.boundElements.some((bound: { id: string }) => bound.id === sentArrow.id));
+  assert.ok(!sent.some((element) => element.id === "api"), "elements the patch doesn't change aren't sent");
+});
+
+test("a label aligned to an edge stays on its shape's slide", async () => {
+  const skeletons = {
+    elements: [
+      { type: "frame", tempId: "slide", x: 0, y: 0, width: 800, height: 450, name: "Slide" },
+      {
+        type: "rectangle",
+        tempId: "box",
+        x: 40,
+        y: 40,
+        width: 400,
+        height: 160,
+        frameId: "slide",
+        label: { text: "$ excalidraw check deck.excalidraw", textAlign: "left", verticalAlign: "top" },
+      },
+    ],
+  };
+  const { stdout } = await runCli(["render", "-", "--out", "-", "--format", "excalidraw"], skeletons);
+  const elements = (JSON.parse(stdout) as { elements: { id: string; type: string; text?: string; frameId?: string | null }[] }).elements;
+  const frame = elements.find((element) => element.type === "frame")!;
+  // The label is text grouped with its box, no longer bound to it, and is in the box's frame
+  const label = elements.find((element) => element.type === "text")!;
+  assert.match(label.text!, /excalidraw check/);
+  assert.equal(elements.find((element) => element.type === "rectangle")!.frameId, frame.id);
+  assert.equal(label.frameId, frame.id);
+  const checked = JSON.parse((await runCli(["check", "-"], skeletons)).stdout);
+  assert.deepEqual(checked.issues.filter((issue: { type: string }) => issue.type === "not_in_frame"), []);
+});
+
+test("diagram lays out a spec of nodes, groups and edges as the Excalidraw+ MCP's create_diagram does", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "excalidraw-diagram-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const spec = {
+    title: "Checkout",
+    groups: [{ id: "backend", label: "Backend" }],
+    nodes: [
+      { id: "user", label: "Shopper", kind: "client" },
+      { id: "api", label: "Checkout API", kind: "service", group: "backend" },
+      { id: "ok", label: "Paid?", kind: "decision", group: "backend" },
+      { id: "db", label: "Orders", kind: "database", group: "backend" },
+    ],
+    edges: [
+      { from: "user", to: "api", label: "POST /checkout" },
+      { from: "api", to: "ok" },
+      { from: "ok", to: "db", label: "yes", kind: "success" },
+      { from: "ok", to: "user", label: "no", kind: "failure", endArrowhead: "bar" },
+      { from: "missing", to: "db" },
+    ],
+  };
+  const out = join(directory, "diagram.excalidraw");
+  const input = join(directory, "diagram.json");
+  await writeFile(input, JSON.stringify(spec));
+  const { stdout, stderr } = await runCli(["diagram", input, "--out", out]);
+  assert.match(stderr, /Skipped edge missing->db because it references an unknown node id/);
+  assert.ok(Array.isArray(JSON.parse(stdout).layoutIssues));
+  const { elements } = JSON.parse(await readFile(out, "utf8")) as { elements: Record<string, any>[] };
+  const texts = elements.filter((element) => element.type === "text").map((element) => element.text);
+  for (const text of ["Checkout", "Backend", "Shopper", "Checkout API", "Paid?", "Orders", "yes", "no"]) {
+    assert.ok(texts.includes(text), `the diagram has the text "${text}"`);
+  }
+  const shapeOf = (label: string) => {
+    const text = elements.find((element) => element.text === label)!;
+    return elements.find((element) => element.id === text.containerId)!;
+  };
+  assert.equal(shapeOf("Paid?").type, "diamond");
+  assert.notEqual(shapeOf("Orders").backgroundColor, shapeOf("Checkout API").backgroundColor);
+  const arrows = elements.filter((element) => element.type === "arrow");
+  assert.equal(arrows.length, 4);
+  // Edge kinds color the arrows, and arrowheads follow the spec.
+  const labelOf = (arrow: Record<string, any>) => elements.find((element) => element.containerId === arrow.id)?.text;
+  const no = arrows.find((arrow) => labelOf(arrow) === "no")!;
+  const yes = arrows.find((arrow) => labelOf(arrow) === "yes")!;
+  assert.equal(no.endArrowhead, "bar");
+  assert.notEqual(no.strokeColor, yes.strokeColor);
+  // Stored as create_diagram stores its input, with each node's spec id.
+  const stored = elements.find((element) => element.customData?.mcpDiagram)!.customData.mcpDiagram;
+  assert.equal(stored.tool, "create_diagram");
+  assert.deepEqual(stored.input.nodes, spec.nodes);
+  assert.equal(shapeOf("Orders").customData.mcpNodeId, "db");
+
+  const svg = await runCli(["diagram", "-", "--out", "-", "--format", "svg", "--style", "clean"], spec);
+  assert.match(svg.stdout, /^<svg /);
 });
 
 test("mermaid reports syntax errors with their position", async (t) => {

@@ -146,7 +146,7 @@ test("missing API key prints a setup hint", async () => {
       assert.equal(error.code, 1);
       assert.match(error.stderr, /Configuration error:/);
       assert.match(error.stderr, /Not logged in to https:\/\/api\.excalidraw\.com\./);
-      assert.match(error.stderr, /Only Excalidraw\+ commands need a login: "excalidraw render" and "excalidraw mermaid" work without one\./);
+      assert.match(error.stderr, /Only Excalidraw\+ commands need a login: "excalidraw render", "excalidraw mermaid", "excalidraw diagram" and "excalidraw check" work without one\./);
       assert.match(error.stderr, /Run "excalidraw login", pass --api-key <key>, or set EXCALIDRAW_API_KEY\./);
       assert.doesNotMatch(error.stderr, /expected string, received undefined/);
       return true;

@@ -1,0 +1,17 @@
+sequenceDiagram
+  actor User
+  participant CLI as excalidraw CLI
+  participant Browser as Chrome (headless)
+  User->>CLI: excalidraw mermaid flow.mmd --out flow.png
+  CLI->>Browser: open renderer page, load layout.js
+  loop Two passes, so fonts are loaded
+    CLI->>Browser: lay out and measure text
+    Browser-->>CLI: elements
+  end
+  alt PNG or SVG
+    CLI->>Browser: export image
+    Browser-->>CLI: image data
+  else .excalidraw
+    Note over CLI: write the scene JSON
+  end
+  CLI-->>User: {"path": "flow.png", "layoutIssues": []}

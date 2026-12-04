@@ -21,7 +21,7 @@ export function registerLoginCommands(program: Command) {
     .command("login")
     .summary("Log in to Excalidraw+ for later commands")
     .description(
-      "Log in with the browser, or with an API key, check the login against the API, and save it for the API origin. Later commands use it unless --api-key or EXCALIDRAW_API_KEY is set. render and mermaid don't need a login.",
+      "Log in with the browser, or with an API key, check the login against the API, and save it for the API origin. Later commands use it unless --api-key or EXCALIDRAW_API_KEY is set. render, mermaid, diagram and check don't need a login.",
     )
     .option("--web", "log in with the browser without asking")
     .addHelpText(

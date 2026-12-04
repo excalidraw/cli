@@ -28,8 +28,8 @@
   },
   "scripts": {
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
-    "build": "pnpm run clean && tsc -p tsconfig.json && node scripts/build.mjs && node scripts/build-renderer.mjs && node scripts/build-mermaid.mjs && node scripts/build-reference.mjs",
-    "typecheck": "tsc -p tsconfig.json && pnpm run typecheck:test",
+    "build": "pnpm run clean && tsc -p tsconfig.json && tsc -p tsconfig.layout.json && node scripts/build.mjs && node scripts/build-renderer.mjs && node scripts/build-layout.mjs && node scripts/build-reference.mjs",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.layout.json && pnpm run typecheck:test",
     "typecheck:test": "tsc -p tsconfig.test.json",
     "test": "pnpm run build && pnpm run typecheck:test && node --test test/integration.test.ts test/features.test.ts test/oauth.test.ts test/update.test.ts test/render-validation.test.ts test/reference.test.ts test/mcp.test.ts",
     "test:render": "pnpm run build && pnpm run typecheck:test && node --test test/render.test.ts",
@@ -42,6 +42,7 @@
   },
   "devDependencies": {
     "@clack/prompts": "1.8.1",
+    "@excalidraw/common": "0.18.0-4ce8305",
     "@excalidraw/element": "0.18.0-4ce8305",
     "@excalidraw/mermaid-to-excalidraw": "3.6.0",
     "@excalidraw/utils": "0.1.5",
@@ -50,6 +51,7 @@
     "chalk": "^5.6.2",
     "commander": "^14.0.2",
     "esbuild": "^0.28.2",
+    "pele": "1.13.0",
     "pngjs": "^7.0.0",
     "typescript": "^5.9.3",
     "undici": "7.30.1",

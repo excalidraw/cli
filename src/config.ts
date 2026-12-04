@@ -92,7 +92,7 @@ export function resolveConfig(command: Command): RuntimeConfig {
   if (!saved) {
     throw new ConfigError([
       `Not logged in to ${options.apiUrl}. Run "excalidraw login", pass --api-key <key>, or set EXCALIDRAW_API_KEY.`,
-      `Only Excalidraw+ commands need a login: "excalidraw render" and "excalidraw mermaid" work without one.`,
+      `Only Excalidraw+ commands need a login: "excalidraw render", "excalidraw mermaid", "excalidraw diagram" and "excalidraw check" work without one.`,
     ]);
   }
 

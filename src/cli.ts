@@ -6,7 +6,12 @@ import { registerMcpCommands } from "./commands/mcp.js";
 import { registerScenesCommands } from "./commands/scenes.js";
 import { registerWhoamiCommand } from "./commands/whoami.js";
 import { registerWorkspaceCommands } from "./commands/workspace.js";
-import { registerMermaidCommand, registerRenderCommand } from "./commands/render.js";
+import {
+  registerCheckCommand,
+  registerDiagramCommand,
+  registerMermaidCommand,
+  registerRenderCommand,
+} from "./commands/render.js";
 import { registerUpdateCommand } from "./commands/update.js";
 import { DEFAULT_API_URL, DEFAULT_REQUEST_TIMEOUT_MS, DEFAULT_RETRIES } from "./config.js";
 import { packageJson } from "./package.js";
@@ -48,6 +53,7 @@ EXAMPLES
   $ excalidraw render drawing.excalidraw --out drawing.png
   $ excalidraw render deck.excalidraw --all-frames --out slides/
   $ excalidraw mermaid flow.mmd --out flow.svg
+  $ excalidraw check drawing.excalidraw
   With Excalidraw+:
   $ excalidraw login
   $ excalidraw scenes list --all --output table
@@ -56,7 +62,7 @@ EXAMPLES
   $ excalidraw mcp call create_mermaid_diagram --args-file diagram.json
 
 SETUP
-  render and mermaid only need an installed Chrome, Chromium, Edge or Firefox.
+  render, mermaid, diagram and check only need an installed Chrome, Chromium, Edge or Firefox.
   "excalidraw login" logs in to Excalidraw+ with the browser, or saves an API key. In scripts and CI, set EXCALIDRAW_API_KEY or pass --api-key instead.
   --api-url points the CLI at a staging or self-hosted origin, without /api/v1. Logins are saved per origin.
 
@@ -65,7 +71,7 @@ AGENTS
 
 OUTPUT
   Commands print JSON. --output table prints lists, whoami and update as tables, and --raw prints the API's response text.
-  With --out -, render and mermaid write only the image or scene to stdout.
+  With --out -, render, mermaid and diagram write only the image or scene to stdout.
   Errors and retry notices go to stderr, and any error exits with status 1.
 `,
     )
@@ -78,6 +84,8 @@ OUTPUT
   program.commandsGroup(FREE_GROUP);
   registerRenderCommand(program);
   registerMermaidCommand(program);
+  registerDiagramCommand(program);
+  registerCheckCommand(program);
   registerUpdateCommand(program);
 
   program.commandsGroup(PLUS_GROUP);

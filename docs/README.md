@@ -18,7 +18,7 @@ Commands you run in a terminal check for a newer version at most once a day, whi
 
 ### No account needed
 
-`render` and `mermaid` run on your computer with an installed Chrome, Chromium, Edge or Firefox. Nothing is uploaded.
+`render`, `mermaid`, `diagram` and `check` run on your computer with an installed Chrome, Chromium, Edge or Firefox. Nothing is uploaded.
 
 ```bash
 # Render a drawing, or each slide of a deck
@@ -28,6 +28,9 @@ excalidraw render deck.excalidraw --all-frames --out slides/
 # Turn a Mermaid diagram into an editable Excalidraw scene, or straight into an SVG
 excalidraw mermaid flow.mmd --out flow.excalidraw
 excalidraw mermaid flow.mmd --out flow.svg
+
+# Find layout problems, such as text that doesn't fit its shape or arrows through shapes
+excalidraw check drawing.excalidraw
 ```
 
 ### With Excalidraw+
@@ -68,6 +71,8 @@ No account needed:
 | --- | --- |
 | `render` | Render a local file to PNG or SVG |
 | `mermaid` | Convert a Mermaid diagram into an Excalidraw scene, PNG or SVG |
+| `diagram` | Lay out a diagram spec (nodes, groups and edges) as an Excalidraw scene, PNG or SVG |
+| `check` | Find layout problems in a local file |
 | `update` | Update the CLI to the latest version |
 
 With an Excalidraw+ login:
@@ -95,8 +100,8 @@ Updating the workspace, and the `users`, `invites` and `logs` commands, need adm
 ## Guides
 
 - [Render to PNG or SVG](rendering.md): image options, slides, fonts and browsers.
-- [Mermaid diagrams](mermaid.md): turn Mermaid into editable Excalidraw scenes.
-- [Editing scene content](scene-content.md): replace or patch a workspace scene.
+- [Mermaid diagrams](mermaid.md): turn Mermaid, or a JSON diagram spec, into editable Excalidraw scenes.
+- [Editing scene content](scene-content.md): replace or patch a workspace scene, and check its layout.
 - [MCP tools](mcp.md): let an agent draw diagrams, charts and slides through the CLI's login.
 - [Scripting and agents](scripting.md): JSON output, stdin and stdout, retries and exit codes.
 - [Configuration](configuration.md): flags, environment variables and API keys.

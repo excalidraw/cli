@@ -1,0 +1,370 @@
+{
+ "elements": [
+  {
+   "type": "text",
+   "x": 0,
+   "y": -120,
+   "text": "Draw locally, no account",
+   "fontSize": 40,
+   "fontFamily": 5
+  },
+  {
+   "type": "freedraw",
+   "x": 0,
+   "y": -66,
+   "strokeColor": "#e8590c",
+   "strokeWidth": 2,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     40,
+     4
+    ],
+    [
+     80,
+     1
+    ],
+    [
+     120,
+     5
+    ],
+    [
+     160,
+     2
+    ],
+    [
+     200,
+     6
+    ],
+    [
+     240,
+     2
+    ],
+    [
+     280,
+     5
+    ],
+    [
+     320,
+     1
+    ],
+    [
+     360,
+     4
+    ],
+    [
+     400,
+     0
+    ],
+    [
+     440,
+     3
+    ]
+   ]
+  },
+  {
+   "type": "rectangle",
+   "tempId": "screen",
+   "x": 0,
+   "y": 0,
+   "width": 440,
+   "height": 270,
+   "backgroundColor": "#1e1e1e",
+   "fillStyle": "solid",
+   "strokeColor": "#343a40",
+   "roundness": {
+    "type": 3
+   },
+   "label": {
+    "text": "$ excalidraw mermaid flow.mmd \\\n    --out flow.excalidraw\n{ \"elements\": 39, \"layoutIssues\": [] }\n\n$ excalidraw render flow.excalidraw \\\n    --out flow.png --scale 2\n{ \"width\": 3660, \"height\": 787 }",
+    "textAlign": "left",
+    "verticalAlign": "top",
+    "fontSize": 16,
+    "fontFamily": 3,
+    "strokeColor": "#69db7c"
+   }
+  },
+  {
+   "type": "line",
+   "x": -30,
+   "y": 272,
+   "strokeColor": "#343a40",
+   "backgroundColor": "#ced4da",
+   "fillStyle": "solid",
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     500,
+     0
+    ],
+    [
+     470,
+     34
+    ],
+    [
+     30,
+     34
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "type": "arrow",
+   "x": 450,
+   "y": 120,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     110,
+     -50
+    ],
+    [
+     210,
+     -10
+    ]
+   ],
+   "roundness": {
+    "type": 2
+   },
+   "strokeColor": "#1971c2",
+   "strokeWidth": 2,
+   "start": {
+    "id": "screen"
+   },
+   "end": {
+    "id": "paper"
+   },
+   "label": {
+    "text": "renders in your browser"
+   }
+  },
+  {
+   "type": "rectangle",
+   "tempId": "paper",
+   "x": 680,
+   "y": -40,
+   "width": 420,
+   "height": 360,
+   "backgroundColor": "#fff9db",
+   "fillStyle": "solid",
+   "strokeColor": "#868e96",
+   "angle": 0.03
+  },
+  {
+   "type": "rectangle",
+   "tempId": "idea",
+   "x": 720,
+   "y": 0,
+   "width": 140,
+   "height": 70,
+   "backgroundColor": "#a5d8ff",
+   "fillStyle": "hachure",
+   "roundness": {
+    "type": 3
+   },
+   "label": {
+    "text": "Idea"
+   }
+  },
+  {
+   "type": "ellipse",
+   "tempId": "draft",
+   "x": 920,
+   "y": -5,
+   "width": 140,
+   "height": 80,
+   "backgroundColor": "#b2f2bb",
+   "fillStyle": "cross-hatch",
+   "label": {
+    "text": "Draft"
+   }
+  },
+  {
+   "type": "diamond",
+   "tempId": "ship",
+   "x": 820,
+   "y": 150,
+   "width": 150,
+   "height": 120,
+   "backgroundColor": "#ffec99",
+   "fillStyle": "solid",
+   "label": {
+    "text": "Ship?"
+   }
+  },
+  {
+   "type": "arrow",
+   "x": 860,
+   "y": 35,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     60,
+     0
+    ]
+   ],
+   "start": {
+    "id": "idea"
+   },
+   "end": {
+    "id": "draft"
+   }
+  },
+  {
+   "type": "arrow",
+   "x": 990,
+   "y": 75,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     -60,
+     105
+    ]
+   ],
+   "start": {
+    "id": "draft"
+   },
+   "end": {
+    "id": "ship"
+   }
+  },
+  {
+   "type": "arrow",
+   "x": 820,
+   "y": 210,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     -80,
+     -40
+    ],
+    [
+     -30,
+     -140
+    ]
+   ],
+   "roundness": {
+    "type": 2
+   },
+   "start": {
+    "id": "ship"
+   },
+   "end": {
+    "id": "idea"
+   },
+   "strokeStyle": "dashed",
+   "label": {
+    "text": "not yet"
+   }
+  },
+  {
+   "type": "stickynote",
+   "x": 1150,
+   "y": -30,
+   "width": 220,
+   "height": 220,
+   "label": {
+    "text": "Nothing is uploaded.\nOnly fonts come from the web."
+   }
+  },
+  {
+   "type": "ellipse",
+   "x": 1210,
+   "y": 240,
+   "width": 90,
+   "height": 90,
+   "backgroundColor": "#ffd43b",
+   "fillStyle": "solid",
+   "strokeColor": "#f08c00"
+  },
+  {
+   "type": "line",
+   "x": 1255,
+   "y": 225,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     -12
+    ]
+   ],
+   "strokeColor": "#f08c00",
+   "strokeWidth": 2
+  },
+  {
+   "type": "line",
+   "x": 1315,
+   "y": 285,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     14,
+     0
+    ]
+   ],
+   "strokeColor": "#f08c00",
+   "strokeWidth": 2
+  },
+  {
+   "type": "line",
+   "x": 1255,
+   "y": 345,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     12
+    ]
+   ],
+   "strokeColor": "#f08c00",
+   "strokeWidth": 2
+  },
+  {
+   "type": "line",
+   "x": 1195,
+   "y": 285,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     -14,
+     0
+    ]
+   ],
+   "strokeColor": "#f08c00",
+   "strokeWidth": 2
+  }
+ ]
+}

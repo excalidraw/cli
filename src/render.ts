@@ -5,11 +5,18 @@ import { z } from "zod/v4";
 import { findBrowser } from "./browser.js";
 import { createFontLoader } from "./fonts.js";
 import { PROXY_VARIABLE } from "./http.js";
-import { convertMermaidInBrowser } from "./mermaid-page.js";
+import { checkSceneInBrowser, convertMermaidInBrowser, convertSkeletonsInBrowser } from "./layout-page.js";
+import { isSkeletonElement } from "./layout/api.js";
 import { renderInBrowser, waitForEveryFontFace } from "./render-page.js";
 
 import type { Page, Route } from "playwright-core";
+import type { CheckSceneOptions, DiagramSpecInput, MermaidDiagramOptions } from "./layout/api.js";
 import type { ImageOptions } from "./schemas.js";
+
+// Excalidraw sizes lines and arrows to their points when it restores a scene, and so does the
+// renderer, so their stored width and height don't matter and can be negative: files written by
+// other tools, such as Mermaid sequence diagrams' actors and blocks, have such lines.
+const LINEAR_TYPES = new Set(["line", "arrow"]);
 
 const ElementSchema = z
   .object({
@@ -17,11 +24,22 @@ const ElementSchema = z
     type: z.string().min(1),
     x: z.number(),
     y: z.number(),
-    width: z.number().nonnegative(),
-    height: z.number().nonnegative(),
+    width: z.number(),
+    height: z.number(),
     isDeleted: z.boolean().optional(),
   })
-  .loose();
+  .loose()
+  .check((context) => {
+    if (LINEAR_TYPES.has(context.value.type)) {
+      return;
+    }
+    for (const key of ["width", "height"] as const) {
+      const input = context.value[key];
+      if (input < 0) {
+        context.issues.push({ code: "too_small", origin: "number", minimum: 0, inclusive: true, input, path: [key] });
+      }
+    }
+  });
 
 const FRAME_TYPES = new Set(["frame", "magicframe"]);
 
@@ -32,7 +50,7 @@ const FONT_PATH = /^\/fonts\/[0-9a-f]{64}\.woff2$/;
 // The font-subsetting WebAssembly SVG exports use, stored as base64 (see scripts/build-renderer.mjs).
 const WASM_PATH = /^\/wasm\/\d+$/;
 const RENDERER_URL = `${ORIGIN}/renderer.js`;
-const MERMAID_URL = `${ORIGIN}/mermaid.js`;
+const LAYOUT_URL = `${ORIGIN}/layout.js`;
 
 const SceneSchema = z.object({
   elements: z.array(ElementSchema),
@@ -151,7 +169,7 @@ async function withRenderPage<T>(options: BrowserOptions, fn: (context: RenderPa
   // The build writes the @excalidraw/utils browser bundle, the Mermaid converter, its WebAssembly
   // and the fonts next to this file.
   const files = (pathname: string) =>
-    pathname === "/renderer.js" || pathname === "/mermaid.js"
+    pathname === "/renderer.js" || pathname === "/layout.js"
       ? { url: new URL(`.${pathname}`, import.meta.url), contentType: "text/javascript" }
       : WASM_PATH.test(pathname)
         ? { url: new URL(`.${pathname}.txt`, import.meta.url), contentType: "text/plain" }
@@ -321,11 +339,20 @@ export async function renderScene(
   options: ImageOptions & { format: RenderFormat; frameId?: string; allFrames?: boolean },
   onImage: (image: RenderedImage, index: number, count: number) => Promise<void>,
 ) {
-  const scene = prepareScene(input);
-  const frames = options.allFrames
-    ? orderedFrames(scene)
-    : [options.frameId === undefined ? null : findFrame(scene, options.frameId)];
+  const framesOf = (scene: RenderScene) =>
+    options.allFrames ? orderedFrames(scene) : [options.frameId === undefined ? null : findFrame(scene, options.frameId)];
+  // A finished scene is checked before the browser starts; one with skeletons once they're converted
+  const ready = hasSkeletons(input) ? undefined : prepareScene(input);
+  const readyFrames = ready && framesOf(ready);
+  let warnings: SkeletonWarning[] = [];
   const { warning } = await withRenderPage(options, async ({ page, restartDeadline }) => {
+    let scene = ready;
+    if (!scene) {
+      const converted = await convertSkeletonsInPage(page, input);
+      warnings = converted.warnings;
+      scene = prepareScene(converted.scene);
+    }
+    const frames = readyFrames ?? framesOf(scene);
     for (const [index, frame] of frames.entries()) {
       if (index > 0) {
         restartDeadline();
@@ -333,35 +360,79 @@ export async function renderScene(
       await onImage(await renderInPage(page, scene, frame, options.format, options), index, frames.length);
     }
   });
-  return { warning };
+  return { warning, warnings };
 }
 
-export type MermaidOptions = BrowserOptions & {
-  elbow: boolean;
-  fontSize?: number;
-};
+const SkeletonSceneSchema = z
+  .object({
+    elements: z.array(z.record(z.string(), z.unknown())),
+  })
+  .loose();
+
+export type SkeletonWarning = { type: string; message: string };
+
+/** Whether the scene has element skeletons to convert (see isSkeletonElement). */
+export function hasSkeletons(input: unknown) {
+  const scene = SkeletonSceneSchema.safeParse(input);
+  return scene.success && scene.data.elements.some(isSkeletonElement);
+}
 
 /**
- * Converts a Mermaid definition into Excalidraw elements as the editor's Mermaid import does, and
- * optionally renders the result in the same browser session.
+ * The scene with its element skeletons converted into finished elements, as the Excalidraw+ MCP's
+ * edit_scene_content adds them. With `existing`, the elements of the scene they go into, which they
+ * can refer to, the scene keeps only what's new or changed.
+ */
+async function convertSkeletonsInPage(page: Page, input: unknown, existing: unknown[] = []) {
+  const scene = SkeletonSceneSchema.parse(input);
+  const converted = await page.evaluate(convertSkeletonsInBrowser, {
+    elements: scene.elements,
+    existing,
+    layoutUrl: LAYOUT_URL,
+    rendererUrl: RENDERER_URL,
+  });
+  if ("error" in converted) {
+    throw new Error(converted.error);
+  }
+  return { scene: { ...scene, elements: converted.elements }, warnings: converted.warnings };
+}
+
+/** Converts a scene's element skeletons in a browser page (see convertSkeletonsInPage). */
+export async function convertScene(input: unknown, options: BrowserOptions & { existing?: unknown[] }) {
+  return withRenderPage(options, ({ page }) => convertSkeletonsInPage(page, input, options.existing));
+}
+
+export type MermaidOptions = BrowserOptions & MermaidDiagramOptions;
+
+/**
+ * Converts a Mermaid definition into Excalidraw elements as Excalidraw+'s MCP does, and optionally
+ * renders the result in the same browser session.
  */
 export async function convertMermaid(
-  definition: string,
+  input: string | { spec: DiagramSpecInput },
   options: MermaidOptions,
   render?: { format: RenderFormat; options: ImageOptions },
 ) {
   return withRenderPage(options, async ({ page }) => {
     const converted = await page.evaluate(convertMermaidInBrowser, {
-      definition,
-      config: {
+      ...(typeof input === "string" ? { definition: input } : { spec: input.spec }),
+      options: {
         elbow: options.elbow,
-        ...(options.fontSize !== undefined && { themeVariables: { fontSize: `${options.fontSize}px` } }),
+        fontSize: options.fontSize,
+        style: options.style,
+        colors: options.colors,
+        nodeSpacing: options.nodeSpacing,
+        rankSpacing: options.rankSpacing,
+        title: options.title,
       },
-      mermaidUrl: MERMAID_URL,
+      layoutUrl: LAYOUT_URL,
       rendererUrl: RENDERER_URL,
     });
     if ("error" in converted) {
-      throw new Error(`Could not convert the Mermaid diagram: ${converted.error}`);
+      throw new Error(
+        typeof input === "string"
+          ? `Could not convert the Mermaid diagram: ${converted.error}`
+          : `Could not lay out the diagram: ${converted.error}`,
+      );
     }
     const scene = {
       type: "excalidraw",
@@ -372,6 +443,44 @@ export async function convertMermaid(
       files: converted.files,
     };
     const image = render ? await renderInPage(page, prepareScene(scene), null, render.format, render.options) : undefined;
-    return { scene, image };
+    return {
+      scene,
+      image,
+      type: converted.type,
+      editable: converted.editable,
+      layoutIssues: converted.layoutIssues,
+      warnings: converted.warnings ?? [],
+    };
+  });
+}
+
+/**
+ * Checks a scene's layout as Excalidraw+'s MCP does after a write, in a browser page, which
+ * measures the text with the fonts it's drawn in.
+ */
+export async function checkScene(input: unknown, options: BrowserOptions & CheckSceneOptions) {
+  const validate = (input: unknown) => {
+    const scene = SceneSchema.parse(input);
+    if (options.frameId !== undefined) {
+      findFrame({ elements: scene.elements.filter((element) => !element.isDeleted), appState: {}, files: {} }, options.frameId);
+    }
+    return scene;
+  };
+  const ready = hasSkeletons(input) ? undefined : validate(input);
+  return withRenderPage(options, async ({ page }) => {
+    const converted = ready ? undefined : await convertSkeletonsInPage(page, input);
+    const scene = ready ?? validate(converted!.scene);
+    const result = await page.evaluate(checkSceneInBrowser, {
+      elements: scene.elements,
+      options: {
+        elementIds: options.elementIds,
+        frameId: options.frameId,
+        maxIssues: options.maxIssues,
+        budgetMs: options.budgetMs,
+      },
+      layoutUrl: LAYOUT_URL,
+      rendererUrl: RENDERER_URL,
+    });
+    return { ...result, warnings: converted?.warnings ?? [] };
   });
 }

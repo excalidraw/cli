@@ -249,7 +249,8 @@ function mirrorProblem(entry: string) {
 }
 
 export const RenderOptionsSchema = ImageOptionsSchema.extend({
-  format: ImageFormatSchema.optional(),
+  // excalidraw writes the scene with its element skeletons converted, instead of an image
+  format: z.enum([...ImageFormatSchema.options, "excalidraw"]).optional(),
   frameId: z.string().min(1).optional(),
   allFrames: z.boolean().default(false),
 })
@@ -258,14 +259,42 @@ export const RenderOptionsSchema = ImageOptionsSchema.extend({
   })
   .refine((value) => !(value.allFrames && value.out === "-"), {
     message: "--all-frames writes one file per frame; pass a directory to --out.",
+  })
+  .refine((value) => !(value.format === "excalidraw" && (value.allFrames || value.frameId !== undefined)), {
+    message: "--format excalidraw writes the whole scene; leave out --frame-id and --all-frames.",
   });
 
 export type RenderOptions = z.infer<typeof RenderOptionsSchema>;
 
 export const MermaidOptionsSchema = ImageOptionsSchema.extend({
   format: z.enum(["excalidraw", ...ImageFormatSchema.options]).optional(),
-  elbow: z.boolean().default(false),
+  elbow: z.boolean().default(true),
   fontSize: z.coerce.number().int().min(8).max(200).optional(),
+  style: z.enum(["excalidraw", "clean"]).optional(),
+  colors: z.enum(["auto", "none"]).optional(),
+  nodeSpacing: z.coerce.number().min(20).max(300).optional(),
+  rankSpacing: z.coerce.number().min(20).max(400).optional(),
+  title: z.string().max(120).optional(),
+});
+
+export const DiagramOptionsSchema = ImageOptionsSchema.extend({
+  format: z.enum(["excalidraw", ...ImageFormatSchema.options]).optional(),
+  style: z.enum(["excalidraw", "clean"]).optional(),
+  title: z.string().max(120).optional(),
+});
+
+/** The browser options of render, for commands that start a browser only for element skeletons. */
+export const BrowserOptionsSchema = ImageOptionsSchema.pick({ browserPath: true, timeout: true, fontsUrl: true });
+
+export const CheckOptionsSchema = BrowserOptionsSchema.extend({
+  frameId: z.string().min(1).optional(),
+  elementIds: z
+    .string()
+    .transform((value) => value.split(",").map((id) => id.trim()).filter(Boolean))
+    .pipe(z.array(z.string()).min(1, "expected at least one element ID"))
+    .optional(),
+  maxIssues: z.coerce.number().int().min(1).max(1000).optional(),
+  strict: z.boolean().default(false),
 });
 
 export const JsonObjectSchema = z.record(z.string(), z.unknown());
