@@ -1021,6 +1021,34 @@ test("element skeletons are converted as the Excalidraw+ MCP adds them, for rend
   assert.ok(!sent.some((element) => element.id === "api"), "elements the patch doesn't change aren't sent");
 });
 
+test("a label aligned to an edge stays on its shape's slide", async () => {
+  const skeletons = {
+    elements: [
+      { type: "frame", tempId: "slide", x: 0, y: 0, width: 800, height: 450, name: "Slide" },
+      {
+        type: "rectangle",
+        tempId: "box",
+        x: 40,
+        y: 40,
+        width: 400,
+        height: 160,
+        frameId: "slide",
+        label: { text: "$ excalidraw check deck.excalidraw", textAlign: "left", verticalAlign: "top" },
+      },
+    ],
+  };
+  const { stdout } = await runCli(["render", "-", "--out", "-", "--format", "excalidraw"], skeletons);
+  const elements = (JSON.parse(stdout) as { elements: { id: string; type: string; text?: string; frameId?: string | null }[] }).elements;
+  const frame = elements.find((element) => element.type === "frame")!;
+  // The label is text grouped with its box, no longer bound to it, and is in the box's frame
+  const label = elements.find((element) => element.type === "text")!;
+  assert.match(label.text!, /excalidraw check/);
+  assert.equal(elements.find((element) => element.type === "rectangle")!.frameId, frame.id);
+  assert.equal(label.frameId, frame.id);
+  const checked = JSON.parse((await runCli(["check", "-"], skeletons)).stdout);
+  assert.deepEqual(checked.issues.filter((issue: { type: string }) => issue.type === "not_in_frame"), []);
+});
+
 test("diagram lays out a spec of nodes, groups and edges as the Excalidraw+ MCP's create_diagram does", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "excalidraw-diagram-"));
   t.after(() => rm(directory, { recursive: true, force: true }));

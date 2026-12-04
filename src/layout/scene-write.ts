@@ -16,7 +16,7 @@ import {
 } from "@excalidraw/element";
 import { getFontString } from "@excalidraw/common";
 import { LayoutError as SceneWriteError, convertElements, randomId as nanoid } from "./elements";
-import { getLabelPadding, insetEdgeLabels } from "./inset-labels";
+import { getInsetLabelsByBoxId, getLabelPadding, insetEdgeLabels } from "./inset-labels";
 
 import type { AddElementSkeleton, ExcalidrawElement } from "./elements";
 import type { ExcalidrawElementSkeleton } from "@excalidraw/element/transform";
@@ -308,12 +308,24 @@ export function applyPreparedReferences(
     }
   }
 
+  // A label aligned to an edge is no longer bound to its box (insetEdgeLabels), so it goes in
+  // the box's frame by their shared group instead
+  const insetLabelFrameIds = new Map<string, string | null>();
+  for (const [boxId, label] of getInsetLabelsByBoxId(convertedElements)) {
+    const box = preparedById.get(boxId);
+    if (box && "frameId" in box) {
+      insetLabelFrameIds.set(label.id, box.frameId ?? null);
+    }
+  }
+
   return convertedElements.map((element) => {
     const prepared = preparedById.get(element.id);
     const propagatedFrameId =
       "containerId" in element && element.containerId
         ? containerFrameIds.get(element.containerId)
-        : undefined;
+        : !prepared
+          ? insetLabelFrameIds.get(element.id)
+          : undefined;
 
     if (!prepared) {
       return propagatedFrameId !== undefined
