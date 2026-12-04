@@ -1,6 +1,5 @@
-// Excalidraw+'s MCP create_diagram (libs/server/scene-write, diagram.compile.ts): a semantic graph
-// of nodes, groups and edges as a Mermaid flowchart, laid out like any other, with its edges styled
-// afterwards. The CLI checks the input in Node (src/diagram-spec.ts).
+// Diagram specs, as the Excalidraw+ MCP's create_diagram draws them: a semantic graph of nodes,
+// groups and edges as a Mermaid flowchart, laid out like any other, with its edges styled afterwards. The CLI checks the input in Node (src/diagram-spec.ts).
 import { COLOR_PALETTE } from "@excalidraw/common";
 
 import type { DiagramSpecInput as DiagramLayoutInput } from "./api";

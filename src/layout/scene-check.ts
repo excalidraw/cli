@@ -1,7 +1,7 @@
-// Excalidraw+'s MCP layout check (libs/server/scene-write, scene-check.layout.ts), which its write
-// tools run after every change. Here `excalidraw check` and `excalidraw mermaid` run it in the
-// browser page, measuring text with the fonts Excalidraw draws it with. The fixes it suggests name
-// the CLI's options where the MCP's name its tools.
+// Layout check, as the Excalidraw+ MCP's write tools run it after every change. Here
+// `excalidraw check` and `excalidraw mermaid` run it in the browser page, measuring text with the
+// fonts Excalidraw draws it with. The fixes it suggests name the CLI's options where the MCP's
+// name its tools.
 import { FONT_FAMILY } from "@excalidraw/common";
 import { findMissingLetters, fontForText } from "./font-coverage";
 import { measureTextLineWidth } from "./text";

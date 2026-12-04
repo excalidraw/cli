@@ -1,6 +1,5 @@
-// Mermaid → Excalidraw skeletons, as Excalidraw+'s MCP converts them (libs/server/scene-write,
-// mermaid.convert.ts), in the browser page: the page has a DOM, and measures text with the fonts
-// Excalidraw draws it with.
+// Mermaid → Excalidraw skeletons, as the Excalidraw+ MCP converts them, in the browser page: the
+// page has a DOM, and measures text with the fonts Excalidraw draws it with.
 import { PeleError, detectType, forgetTextWidths, load, parse, render } from "pele/lazy";
 import { parseMermaidToExcalidraw } from "@excalidraw/mermaid-to-excalidraw";
 import { loadDiagramType } from "@excalidraw/mermaid-to-excalidraw/dist/diagrams/index.js";

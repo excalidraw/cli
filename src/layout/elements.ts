@@ -1,5 +1,4 @@
-// Element helpers the layout code shares, copied from Excalidraw+'s scene writes
-// (libs/server/scene-write), where they run in Node; here they run in the browser page.
+// Element helpers the layout code shares. They run in the browser page.
 import { Scene, convertToExcalidrawElements, updateBoundElements } from "@excalidraw/element";
 
 import type { ExcalidrawElementSkeleton } from "@excalidraw/element/transform";

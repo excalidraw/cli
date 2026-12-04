@@ -1,6 +1,6 @@
-// Excalidraw+'s MCP Mermaid layout (libs/server/scene-write, mermaid.layout.ts): after Pele lays a
-// diagram out, its arrows are re-routed so they cross less, share ports less, and don't run
-// through titles or each other; flowchart edges become elbow arrows bound to their shapes.
+// Mermaid layout, as the Excalidraw+ MCP draws diagrams: after Pele lays a diagram out, its arrows
+// are re-routed so they cross less, share ports less, and don't run through titles or each other;
+// flowchart edges become elbow arrows bound to their shapes.
 import {
   calculateFixedPointForElbowArrowBinding,
   getGlobalFixedPointForBindableElement,

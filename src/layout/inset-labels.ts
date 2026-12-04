@@ -1,5 +1,4 @@
-// Labels aligned to a shape's edge, as Excalidraw+'s MCP places them (libs/server/scene-write,
-// scene-write.insetLabels.ts).
+// Labels aligned to a shape's edge, as the Excalidraw+ MCP places them.
 import { getFontString } from "@excalidraw/common";
 import { measureText, normalizeText, wrapText } from "@excalidraw/element";
 import { findBrokenWord } from "./scene-check";

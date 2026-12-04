@@ -1,7 +1,6 @@
 /**
  * customData keys of composed slides. Their own module: the write pipeline
- * and the layout check read them, and presentation.utils imports the write
- * pipeline.
+ * and the layout check both read them.
  */
 
 /**

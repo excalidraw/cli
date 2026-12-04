@@ -1,6 +1,5 @@
-// The input of `excalidraw diagram`: a semantic graph, as the Excalidraw+ MCP's create_diagram takes it
-// (libs/server/scene-write, diagram.compile.ts), checked before a browser starts. src/layout compiles
-// it to a Mermaid flowchart and lays it out.
+// The input of `excalidraw diagram`: a semantic graph, as the Excalidraw+ MCP's create_diagram takes it,
+// checked before a browser starts. src/layout compiles it to a Mermaid flowchart and lays it out.
 import { z } from "zod/v4";
 
 const diagramIdSchema = z

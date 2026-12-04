@@ -1,7 +1,6 @@
-// Element skeletons, as Excalidraw+'s MCP takes them in edit_scene_content: an element with its
+// Element skeletons, as the Excalidraw+ MCP takes them in edit_scene_content: an element with its
 // type, position and what it means (a label, the shapes an arrow connects, tempIds to refer to
-// each other), without the fields only the editor needs. The input checks and corrections are
-// copied from libs/server/scene-write (scene-edit.ts); scene-write.ts does the conversion.
+// each other), without the fields only the editor needs. scene-write.ts does the conversion.
 import { FONT_FAMILY } from "@excalidraw/common";
 import { LayoutError as SceneWriteError, refreshBoundArrows, syncArrowBoundElements } from "./elements";
 import { addSkeletonsToScene } from "./scene-write";

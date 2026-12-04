@@ -1,5 +1,4 @@
 // Text widths, measured with the browser's canvas in the fonts Excalidraw draws text with.
-// Excalidraw+ measures with the fonts' own metrics on the server; the page has the real fonts.
 import { FONT_FAMILY, getFontString } from "@excalidraw/common";
 
 export type MeasureFamily = "Excalifont" | "Nunito";

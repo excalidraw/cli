@@ -1,7 +1,6 @@
-// The add pipeline of Excalidraw+'s MCP (libs/server/scene-write, scene-write.ts), which turns
-// element skeletons into finished elements for edit_scene_content: tempId references, labels as
-// bound text, shapes grown to fit their labels, elbow arrows routed by the editor's router, and
-// bindings kept in sync. The CLI runs it in the browser page on files whose elements are skeletons.
+// The add pipeline, which turns element skeletons into finished elements as the Excalidraw+ MCP's
+// edit_scene_content does: tempId references, labels as bound text, shapes grown to fit their
+// labels, elbow arrows routed by the editor's router, and bindings kept in sync. The CLI runs it in the browser page on files whose elements are skeletons.
 import {
   Scene as ExcalidrawScene,
   getBoundTextElement,

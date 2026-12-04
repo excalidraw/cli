@@ -7,8 +7,7 @@
  * and Cyrillic that Excalifont or Nunito have and the font lacks (CJK falls
  * back to Xiaolai by design, and scripts no bundled font covers to a system
  * font in every family). Generated from the editor's fonts
- * (@dwelle/excalidraw dist/prod/fonts); font-coverage.test.ts recomputes it
- * and fails when they change.
+ * (@dwelle/excalidraw dist/prod/fonts); regenerate it when they change.
  */
 const MISSING_LETTERS: Record<number, RegExp> = {
   // Excalifont
