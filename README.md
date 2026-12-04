@@ -55,6 +55,18 @@ excalidraw scenes render <sceneId> --out scene.png
 
 Every command has `--help` with examples.
 
+## Examples
+
+Made without an account, from the files next to each image.
+
+| A map of this codebase, from [nodes and edges in JSON](.github/assets/examples/architecture.json) | A [Mermaid sequence diagram](.github/assets/examples/sequence.mmd) |
+| --- | --- |
+| <img alt="The CLI's source files grouped by what they do, with arrows from each command to the code it calls" src=".github/assets/examples/architecture.png" width="420"> | <img alt="Sequence diagram of a user, the CLI and Chrome, with a loop and an alt block" src=".github/assets/examples/sequence.png" width="420"> |
+| `excalidraw diagram architecture.json --out map.png` | `excalidraw mermaid sequence.mmd --out sequence.png` |
+| **A drawing, from [element skeletons](.github/assets/examples/drawing.json)** | **[Slides](.github/assets/examples/deck.excalidraw), one image per frame** |
+| <img alt="Hand-drawn laptop showing CLI commands, an arrow to a sketched flowchart, a sticky note and a sun" src=".github/assets/examples/drawing.png" width="420"> | <img alt="Four slides: a title, the four free commands, a Mermaid pipeline diagram and install commands" src=".github/assets/examples/slides.png" width="420"> |
+| `excalidraw render drawing.json --out drawing.png` | `excalidraw render deck.excalidraw --all-frames --out slides/` |
+
 ## Logging in
 
 `excalidraw login` asks how to log in; pick the browser, or run `excalidraw login --web`. It opens Excalidraw+, where you sign in, pick a workspace and allow the CLI. The CLI then acts as you in that workspace, with your role, and stays logged in until you run `excalidraw logout` or disconnect it under **Settings → Connected apps**; either cuts it off at once.

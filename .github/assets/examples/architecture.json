@@ -1,0 +1,300 @@
+{
+ "title": "How the Excalidraw CLI works",
+ "direction": "DOWN",
+ "groups": [
+  {
+   "id": "entry",
+   "label": "Entry"
+  },
+  {
+   "id": "local",
+   "label": "Free commands (no account)"
+  },
+  {
+   "id": "plus",
+   "label": "Excalidraw+ commands"
+  },
+  {
+   "id": "node",
+   "label": "Local rendering (Node)"
+  },
+  {
+   "id": "page",
+   "label": "In the browser page"
+  },
+  {
+   "id": "api",
+   "label": "API client"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "user",
+   "label": "Terminal / script / agent",
+   "kind": "client"
+  },
+  {
+   "id": "main",
+   "label": "main.ts\nerrors, exit codes",
+   "kind": "terminal",
+   "group": "entry"
+  },
+  {
+   "id": "cli",
+   "label": "cli.ts\ncommander program",
+   "group": "entry"
+  },
+  {
+   "id": "help",
+   "label": "help.ts\nhelp screens"
+  },
+  {
+   "id": "render-cmd",
+   "label": "commands/render.ts\nrender \u00b7 mermaid \u00b7 diagram \u00b7 check",
+   "kind": "service",
+   "group": "local"
+  },
+  {
+   "id": "spec",
+   "label": "diagram-spec.ts\nspec validation",
+   "group": "local"
+  },
+  {
+   "id": "update",
+   "label": "commands/update.ts\nupdate",
+   "group": "local"
+  },
+  {
+   "id": "scenes",
+   "label": "commands/scenes.ts\nscenes, content",
+   "kind": "service",
+   "group": "plus"
+  },
+  {
+   "id": "admin",
+   "label": "collections \u00b7 workspace\nlogs \u00b7 whoami",
+   "group": "plus"
+  },
+  {
+   "id": "login",
+   "label": "commands/login.ts\nlogin \u00b7 logout",
+   "group": "plus"
+  },
+  {
+   "id": "mcp-cmd",
+   "label": "commands/mcp.ts\nmcp tools, call",
+   "group": "plus"
+  },
+  {
+   "id": "render",
+   "label": "render.ts\nbrowser session",
+   "kind": "service",
+   "group": "node"
+  },
+  {
+   "id": "browser",
+   "label": "browser.ts\nfind Chrome / Firefox",
+   "group": "node"
+  },
+  {
+   "id": "fonts",
+   "label": "fonts.ts\nfont files, CJK mirrors",
+   "group": "node"
+  },
+  {
+   "id": "layout-page",
+   "label": "layout-page.ts\ncalls layout.js",
+   "group": "node"
+  },
+  {
+   "id": "scene-content",
+   "label": "scene-content.ts\nconvert before upload",
+   "group": "node"
+  },
+  {
+   "id": "renderer",
+   "label": "dist/renderer.js\nexport PNG / SVG",
+   "kind": "service",
+   "group": "page"
+  },
+  {
+   "id": "layout",
+   "label": "dist/layout.js\nPele + MCP layout",
+   "kind": "service",
+   "group": "page"
+  },
+  {
+   "id": "check",
+   "label": "scene-check.ts\nlayout issues",
+   "kind": "warning",
+   "group": "page"
+  },
+  {
+   "id": "skeletons",
+   "label": "skeletons.ts\nskeleton conversion",
+   "group": "page"
+  },
+  {
+   "id": "client",
+   "label": "client.ts\nrequests, retries",
+   "kind": "service",
+   "group": "api"
+  },
+  {
+   "id": "creds",
+   "label": "credentials.ts\nsaved login",
+   "kind": "database",
+   "group": "api"
+  },
+  {
+   "id": "oauth",
+   "label": "oauth.ts\nbrowser login",
+   "group": "api"
+  },
+  {
+   "id": "chrome",
+   "label": "Installed browser",
+   "kind": "external"
+  },
+  {
+   "id": "plus-api",
+   "label": "Excalidraw+ API",
+   "kind": "external"
+  },
+  {
+   "id": "files",
+   "label": "PNG \u00b7 SVG \u00b7 .excalidraw",
+   "kind": "database"
+  }
+ ],
+ "edges": [
+  {
+   "from": "user",
+   "to": "main",
+   "label": "excalidraw \u2026"
+  },
+  {
+   "from": "main",
+   "to": "cli"
+  },
+  {
+   "from": "cli",
+   "to": "help"
+  },
+  {
+   "from": "cli",
+   "to": "render-cmd"
+  },
+  {
+   "from": "cli",
+   "to": "update"
+  },
+  {
+   "from": "cli",
+   "to": "scenes"
+  },
+  {
+   "from": "cli",
+   "to": "admin"
+  },
+  {
+   "from": "cli",
+   "to": "login"
+  },
+  {
+   "from": "cli",
+   "to": "mcp-cmd"
+  },
+  {
+   "from": "render-cmd",
+   "to": "spec"
+  },
+  {
+   "from": "render-cmd",
+   "to": "render"
+  },
+  {
+   "from": "scenes",
+   "to": "scene-content"
+  },
+  {
+   "from": "scenes",
+   "to": "render",
+   "label": "scenes render"
+  },
+  {
+   "from": "scene-content",
+   "to": "layout-page"
+  },
+  {
+   "from": "render",
+   "to": "browser"
+  },
+  {
+   "from": "render",
+   "to": "fonts"
+  },
+  {
+   "from": "render",
+   "to": "layout-page"
+  },
+  {
+   "from": "browser",
+   "to": "chrome",
+   "label": "launch",
+   "kind": "info"
+  },
+  {
+   "from": "render",
+   "to": "renderer",
+   "label": "page"
+  },
+  {
+   "from": "layout-page",
+   "to": "layout"
+  },
+  {
+   "from": "layout",
+   "to": "skeletons"
+  },
+  {
+   "from": "layout",
+   "to": "check"
+  },
+  {
+   "from": "renderer",
+   "to": "files",
+   "kind": "success"
+  },
+  {
+   "from": "scenes",
+   "to": "client"
+  },
+  {
+   "from": "admin",
+   "to": "client"
+  },
+  {
+   "from": "mcp-cmd",
+   "to": "client"
+  },
+  {
+   "from": "login",
+   "to": "oauth"
+  },
+  {
+   "from": "oauth",
+   "to": "creds"
+  },
+  {
+   "from": "client",
+   "to": "creds"
+  },
+  {
+   "from": "client",
+   "to": "plus-api",
+   "label": "HTTPS",
+   "kind": "info"
+  }
+ ]
+}
