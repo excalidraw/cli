@@ -127,6 +127,26 @@ export function pick(value: unknown, path: string): unknown {
   return current;
 }
 
+const AGE_UNITS: [label: string, seconds: number][] = [
+  ["y", 31_536_000],
+  ["mo", 2_592_000],
+  ["d", 86_400],
+  ["h", 3_600],
+  ["m", 60],
+];
+
+/** How long ago an ISO 8601 time was, in its largest whole unit: "5m ago", "3h ago", "2mo ago". */
+export function timeAgo(value: unknown, now = Date.now()) {
+  const time = typeof value === "string" ? Date.parse(value) : NaN;
+  if (Number.isNaN(time)) {
+    return undefined;
+  }
+  const seconds = (now - time) / 1000;
+  const unit = AGE_UNITS.find(([, size]) => seconds >= size);
+  // Under a minute ago, or this computer's clock runs behind the API's.
+  return unit ? `${Math.floor(seconds / unit[1])}${unit[0]} ago` : "just now";
+}
+
 export function column(header: string, path: string): Column {
   return { header, value: (row) => pick(row, path) };
 }

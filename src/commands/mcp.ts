@@ -42,7 +42,7 @@ EXAMPLES
 NOTES
   Agents: read "excalidraw mcp instructions" once, pick a tool from "excalidraw mcp tools", read its arguments with "excalidraw mcp schema <tool>", then run it with "excalidraw mcp call".
   The tools are the ones an MCP client gets from https://api.excalidraw.com/api/v1/mcp, limited to what the login may do.
-  Scenes, collections, users, invites and logs also have their own commands, such as "excalidraw scenes list".
+  Scenes, comments, collections, users, invites and logs also have their own commands, such as "excalidraw comments list <sceneId>".
 `,
     );
 

@@ -1,4 +1,4 @@
-import { column, pick } from "./table.js";
+import { column, pick, timeAgo } from "./table.js";
 
 import type { TableSpec } from "./table.js";
 
@@ -21,6 +21,25 @@ export const sceneTable: TableSpec = {
 export const readOnlyLinkTable: TableSpec = {
   rows: listRows("links"),
   columns: [column("id", "id"), column("name", "name"), column("status", "status"), column("created", "created")],
+};
+
+const threads = listRows("threads");
+const comments = listRows("comments");
+
+export const commentTable: TableSpec = {
+  rows: (value) => threads(value).flatMap((thread) => comments(thread).map((comment) => ({ thread, comment }))),
+  columns: [
+    column("thread", "thread.id"),
+    { header: "status", value: (row) => (pick(row, "thread.resolved") ? "resolved" : "open") },
+    {
+      header: "pin",
+      value: (row) => pick(row, "thread.elementId") ?? `${pick(row, "thread.x")},${pick(row, "thread.y")}`,
+    },
+    { header: "author", value: (row) => pick(row, "comment.author.name") ?? pick(row, "comment.author.id") },
+    // The JSON output has the exact time. A table is for reading, where a comment's age says more.
+    { header: "created", value: (row) => timeAgo(pick(row, "comment.created")) },
+    column("text", "comment.text"),
+  ],
 };
 
 export const collectionTable: TableSpec = {

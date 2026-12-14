@@ -39,6 +39,7 @@ EXAMPLES
 NOTES
   Scene metadata commands do not read or write drawing elements.
   Use "excalidraw scenes content --help" for commands that handle the canvas JSON.
+  Use "excalidraw comments --help" to read and reply to feedback on a scene.
   Every scene belongs to a collection. Personal (uk-) API keys may pass "private" as the collection ID.
 `,
     );

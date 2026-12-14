@@ -40,6 +40,43 @@ export const SceneListOptionsSchema = PaginationOptionsSchema.extend({
   collectionId: z.string().min(1).optional(),
 });
 
+export const CommentListOptionsSchema = z.object({
+  status: z.enum(["open", "resolved"]).optional(),
+});
+
+const CommentTextSchema = z
+  .string()
+  .trim()
+  .min(1, "Comment text cannot be blank.")
+  .max(10_000, "Comment text cannot exceed 10,000 characters.");
+
+/** The text read from --text-file, so that a problem with it names the flag as one with --text does. */
+export const CommentTextFileSchema = z.object({ textFile: CommentTextSchema });
+
+export const CommentReplyOptionsSchema = z
+  .object({
+    text: CommentTextSchema.optional(),
+    textFile: z.string().min(1).optional(),
+  })
+  .refine(({ text, textFile }) => (text === undefined) !== (textFile === undefined), {
+    message: "Provide exactly one of --text or --text-file.",
+  });
+
+// Reject blank coordinates before number coercion can turn them into zero.
+const coordinate = z.string().trim().min(1).pipe(z.coerce.number());
+
+export const CommentCreateOptionsSchema = CommentReplyOptionsSchema.safeExtend({
+  elementId: z.string().trim().min(1).optional(),
+  x: coordinate.optional(),
+  y: coordinate.optional(),
+})
+  .refine(({ x, y }) => (x === undefined) === (y === undefined), {
+    message: "Provide --x and --y together.",
+  })
+  .refine(({ elementId, x, y }) => elementId === undefined || (x === undefined && y === undefined), {
+    message: "Use --element-id or a pair of --x and --y coordinates.",
+  });
+
 export const CollectionSceneCreateOptionsSchema = z.object({
   name: z.string().min(1),
   pinned: z.boolean().default(false),

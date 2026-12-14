@@ -19,6 +19,7 @@ test("help output exposes the command tree", async () => {
         "whoami",
         "render",
         "scenes",
+        "comments",
         "collections",
         "workspace",
         "logs",
@@ -49,6 +50,10 @@ test("help output exposes the command tree", async () => {
     { args: ["scenes", "create", "--help"], expected: ["--collection-id <id>", "--file <file>", "--pinned"] },
     { args: ["scenes", "update", "--help"], expected: ["--no-pinned"] },
     { args: ["scenes", "content", "--help"], expected: ["get <sceneId>", "put <sceneId>", "patch <sceneId>"] },
+    { args: ["comments", "--help"], expected: ["list <sceneId>", "create <sceneId>", "reply <sceneId> <threadId>"] },
+    { args: ["comments", "list", "--help"], expected: ["--status <status>"] },
+    { args: ["comments", "create", "--help"], expected: ["--text <text>", "--text-file <file>", "--element-id <id>", "--x <number>", "--y <number>"] },
+    { args: ["comments", "reply", "--help"], expected: ["--text <text>", "--text-file <file>"] },
     { args: ["collections", "scenes", "--help"], expected: ["list <collectionId>", "create <collectionId>"] },
     { args: ["workspace", "users", "--help"], expected: ["list", "get <userId>", "update", "remove"] },
     {

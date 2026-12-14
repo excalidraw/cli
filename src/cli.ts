@@ -1,5 +1,6 @@
 import { Command, Option } from "commander";
 import { registerCollectionsCommands } from "./commands/collections.js";
+import { registerCommentsCommands } from "./commands/comments.js";
 import { registerLoginCommands } from "./commands/login.js";
 import { registerLogsCommands } from "./commands/logs.js";
 import { registerMcpCommands } from "./commands/mcp.js";
@@ -59,6 +60,7 @@ EXAMPLES
   $ excalidraw scenes list --all --output table
   $ excalidraw scenes content get <sceneId> --out scene.json
   $ excalidraw scenes render <sceneId> --out scene.png
+  $ excalidraw comments list <sceneId> --status open
   $ excalidraw mcp call create_mermaid_diagram --args-file diagram.json
 
 SETUP
@@ -92,6 +94,7 @@ OUTPUT
   registerLoginCommands(program);
   registerWhoamiCommand(program);
   registerScenesCommands(program);
+  registerCommentsCommands(program);
   registerCollectionsCommands(program);
   registerWorkspaceCommands(program);
   registerLogsCommands(program);

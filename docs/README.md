@@ -52,6 +52,11 @@ excalidraw scenes create --name "Architecture" --collection-id <collectionId> --
 excalidraw scenes content get <sceneId> --out scene.json
 excalidraw scenes render <sceneId> --out scene.png
 
+# Read feedback, start a thread on an element or reply using a thread ID from the list
+excalidraw comments list <sceneId> --status open --output table
+excalidraw comments create <sceneId> --element-id <elementId> --text "Where does this arrow lead?"
+excalidraw comments reply <sceneId> <threadId> --text "I added a label."
+
 # Share it with anyone who has the link, or embed one frame of it in another site
 excalidraw scenes share <sceneId> --access view
 excalidraw scenes readonly-links create <sceneId> --frame-id <frameId> | jq -r .embedHtml
@@ -88,6 +93,7 @@ With an Excalidraw+ login:
 | `scenes readonly-links` | Manage a scene's read-only links, which also embed it in other sites |
 | `scenes content` | Read, replace or patch a scene's drawing |
 | `scenes render` | Render a workspace scene to PNG or SVG |
+| `comments` | List a scene's comment threads, start a thread or reply |
 | `collections` | Manage collections and the scenes in them |
 | `workspace` | Read or update the workspace name and picture |
 | `workspace users` | List, update or remove members |

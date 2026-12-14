@@ -60,6 +60,39 @@ const READONLY_LINK = {
   embedHtml: '<iframe src="https://link.excalidraw.com/readonly/link_1"></iframe>',
 };
 
+const HOUR = 3_600_000;
+/** A time far enough inside its unit that the table shows the same age for the whole test run. */
+const timeBefore = (milliseconds: number) => new Date(Date.now() - milliseconds - HOUR / 2).toISOString();
+
+const COMMENT = {
+  id: "comment_1",
+  text: "Which label?",
+  author: { id: "user_1", name: "Ada", isGuest: false },
+  created: timeBefore(48 * HOUR),
+  updated: null,
+  reactions: [],
+};
+const REPLY = {
+  ...COMMENT,
+  id: "comment_2",
+  text: "This one.\nThanks!",
+  author: { id: "user_2", name: null, isGuest: true },
+  created: timeBefore(3 * HOUR),
+};
+const THREAD = {
+  id: "thread_1",
+  resolved: false,
+  elementId: "box",
+  x: 0,
+  y: -20,
+  created: COMMENT.created,
+  comments: [COMMENT],
+};
+const THREADS = [
+  { ...THREAD, comments: [COMMENT, REPLY] },
+  { ...THREAD, id: "thread_2", resolved: true, elementId: null },
+];
+
 /** A name that clears the screen, sets the clipboard (OSC 52), and uses 8-bit CSI and NUL. */
 const HOSTILE_NAME = "\u001b[2J\u001b[HSpoofed \u001b]52;c;aGk=\u0007name\u009b31m\u0000";
 // Everything a terminal could act on, except the tabs and newlines of formatted output.
@@ -161,6 +194,24 @@ function createMockApi() {
 
     if (url.pathname === "/api/v1/scenes/scene_1/readonly-links/link_1" && req.method === "DELETE") {
       return send(200, {});
+    }
+
+    if (url.pathname === "/api/v1/scenes/scene_1/comments" && req.method === "GET") {
+      const status = url.searchParams.get("status");
+      const threads = THREADS.filter((thread) => !status || thread.resolved === (status === "resolved"));
+      return send(200, { threads });
+    }
+
+    if (url.pathname === "/api/v1/scenes/scene_1/comments" && req.method === "POST") {
+      return send(200, THREAD);
+    }
+
+    if (url.pathname === "/api/v1/scenes/scene_1/comments/thread_1/replies" && req.method === "POST") {
+      return send(200, REPLY);
+    }
+
+    if (url.pathname === "/api/v1/scenes/scene_1/comments/thread_2/replies" && req.method === "POST") {
+      return send(403, { message: "Cannot reply to resolved threads" });
     }
 
     // Sends the headers and part of the body, then drops the connection or never finishes.
@@ -1130,6 +1181,92 @@ test("scenes readonly-links rejects options the API would, before sending anythi
     await rejects(["update", "scene_1", "link_1"], /Provide at least one option/);
     await rejects(["update", "scene_1", "link_1", "--status", "off"], /--status/);
     assert.equal(calls.length, 0);
+  });
+});
+
+test("comments list returns whole threads, filters by status and shows each reply in table output", async () => {
+  await withApi(async ({ origin, calls }) => {
+    const list = (...flags: string[]) => runCli(["comments", "list", "scene_1", ...flags], { origin });
+    assert.deepEqual(JSON.parse((await list()).stdout), { threads: THREADS });
+    assert.deepEqual(JSON.parse((await list("--status", "open")).stdout), { threads: [THREADS[0]] });
+    assert.equal((await list("--status", "resolved", "--raw")).stdout, JSON.stringify({ threads: [THREADS[1]] }) + "\n");
+
+    const lines = (await list("-o", "table")).stdout.trimEnd().split("\n");
+    assert.equal(lines.length, 4);
+    assert.match(lines[0], /^THREAD\s+STATUS\s+PIN\s+AUTHOR\s+CREATED\s+TEXT$/);
+    assert.match(lines[1], /^thread_1\s+open\s+box\s+Ada\s+2d ago\s+Which label\?$/);
+    assert.match(lines[2], /^thread_1\s+open\s+box\s+user_2\s+3h ago\s+This one\. Thanks!$/);
+    assert.match(lines[3], /^thread_2\s+resolved\s+0,-20\s+Ada\s+2d ago\s+Which label\?$/);
+    assert.deepEqual(calls.map((call) => call.query), [{}, { status: "open" }, { status: "resolved" }, {}]);
+  });
+});
+
+test("comments create sends only the chosen pin, and reply uses the thread ID", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "excalidraw-comments-"));
+  t.after(() => rm(dir, { recursive: true }));
+  const file = join(dir, "review.txt");
+  await writeFile(file, "\uFEFFCheck this point.\n");
+  await withApi(async ({ origin, calls }) => {
+    const create = (...flags: string[]) => runCli(["comments", "create", "scene_1", ...flags], { origin });
+    await create("--text", "  @[Ada](user_1) Ready?  ");
+    const thread = JSON.parse((await create("--text", COMMENT.text, "--element-id", "box")).stdout);
+    assert.deepEqual(thread, THREAD);
+    await create("--text-file", file, "--x", "-10.5", "--y", "0");
+    const reply = await runCli(["comments", "reply", "scene_1", thread.id, "--text-file", "-"], {
+      origin,
+      input: REPLY.text + "\n",
+    });
+    assert.deepEqual(JSON.parse(reply.stdout), REPLY);
+
+    const path = "/api/v1/scenes/scene_1/comments";
+    assert.deepEqual(
+      calls.map(({ method, path, body }) => ({ method, path, body })),
+      [
+        { method: "POST", path, body: { text: "@[Ada](user_1) Ready?" } },
+        { method: "POST", path, body: { text: COMMENT.text, elementId: "box" } },
+        { method: "POST", path, body: { text: "Check this point.", x: -10.5, y: 0 } },
+        { method: "POST", path: `${path}/thread_1/replies`, body: { text: REPLY.text } },
+      ],
+    );
+  });
+});
+
+test("comments rejects invalid filters, text and pins before making a request", async () => {
+  await withApi(async ({ origin, calls }) => {
+    const rejects = (args: string[], message: RegExp, input?: string) =>
+      assert.rejects(runCli(["comments", ...args], { origin, input }), (error) => {
+        assertExecError(error);
+        assert.equal(error.code, 1);
+        assert.match(error.stderr, message);
+        return true;
+      });
+
+    await rejects(["list", "scene_1", "--status", "closed"], /--status/);
+    await rejects(["create", "scene_1"], /--text or --text-file/);
+    await rejects(["create", "scene_1", "--text", "   "], /--text.*blank/);
+    await rejects(["reply", "scene_1", "thread_1", "--text", "ok", "--text-file", "-"], /--text or --text-file/);
+    await rejects(["reply", "scene_1", "thread_1", "--text-file", "-"], /--text-file: .*10,000 characters/, "x".repeat(10_001));
+    await rejects(["create", "scene_1", "--text-file", "-"], /--text-file: .*blank/, " \n");
+    const create = ["create", "scene_1", "--text", "ok"];
+    await rejects([...create, "--element-id", ""], /--element-id/);
+    await rejects([...create, "--x", "0"], /--x and --y/);
+    await rejects([...create, "--y", "0"], /--x and --y/);
+    await rejects([...create, "--x", " ", "--y", "0"], /--x/);
+    await rejects([...create, "--x", "0", "--y", "Infinity"], /--y/);
+    await rejects([...create, "--element-id", "box", "--x", "0", "--y", "0"], /--element-id.*--x and --y/);
+    assert.equal(calls.length, 0);
+  });
+});
+
+test("comments reply reports the API error for a resolved thread", async () => {
+  await withApi(async ({ origin, calls }) => {
+    await assert.rejects(runCli(["comments", "reply", "scene_1", "thread_2", "--text", "Done"], { origin }), (error) => {
+      assertExecError(error);
+      assert.equal(error.code, 1);
+      assert.match(error.stderr, /HTTP 403: Cannot reply to resolved threads/);
+      return true;
+    });
+    assert.equal(calls.length, 1);
   });
 });
 

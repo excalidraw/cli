@@ -28,6 +28,18 @@ To draw or edit Excalidraw+ scenes, use the `excalidraw` CLI: run `excalidraw mc
 - `mcp schema <tool...>` prints a tool's whole description and `inputSchema`, the JSON Schema its arguments must match.
 - Tools the login has no permission for are not listed.
 
+## Scene comments
+
+The MCP tools `list_comments`, `create_comment` and `reply_to_comment` also have dedicated CLI commands. Use `comments list` to find the thread ID for a reply.
+
+```bash
+excalidraw comments list <sceneId> --status open
+excalidraw comments create <sceneId> --element-id <elementId> --text "Can we shorten this label?"
+excalidraw comments reply <sceneId> <threadId> --text-file reply.txt
+```
+
+Pin a new thread with `--element-id` or a point such as `--x -120 --y 80`. Without either, the thread starts at the top left of the scene's content. Comments and replies can notify people. A browser login or personal key posts as you, and a workspace key posts as **Workspace API**.
+
 ## Calling a tool
 
 - Pass the arguments as one JSON object with `--args`, or from a file with `--args-file`, where `-` reads stdin. Prefer a file for large or quoted content, such as a Mermaid definition: the shell can mangle `--args`.
