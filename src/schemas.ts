@@ -44,11 +44,14 @@ export const CommentListOptionsSchema = z.object({
   status: z.enum(["open", "resolved"]).optional(),
 });
 
-export const CommentTextSchema = z
+const CommentTextSchema = z
   .string()
   .trim()
   .min(1, "Comment text cannot be blank.")
   .max(10_000, "Comment text cannot exceed 10,000 characters.");
+
+/** The text read from --text-file, so that a problem with it names the flag as one with --text does. */
+export const CommentTextFileSchema = z.object({ textFile: CommentTextSchema });
 
 export const CommentReplyOptionsSchema = z
   .object({

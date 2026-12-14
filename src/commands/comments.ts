@@ -6,7 +6,7 @@ import {
   CommentCreateOptionsSchema,
   CommentListOptionsSchema,
   CommentReplyOptionsSchema,
-  CommentTextSchema,
+  CommentTextFileSchema,
   parseOptions,
 } from "../schemas.js";
 import { commentTable } from "../tables.js";
@@ -22,7 +22,10 @@ function addTextOptions(command: Command) {
 async function commentBody({ text, textFile, ...place }: z.infer<typeof CommentCreateOptionsSchema>) {
   return {
     ...place,
-    text: textFile === undefined ? text : CommentTextSchema.parse(await readTextFile(textFile)),
+    text:
+      textFile === undefined
+        ? text
+        : parseOptions(CommentTextFileSchema, { textFile: await readTextFile(textFile) }).textFile,
   };
 }
 
@@ -62,7 +65,7 @@ EXAMPLES
 
 NOTES
   All matching threads come back in one request. Use "threads[].id" from the JSON response to reply.
-  --output table shows one row per comment and shortens long text. The pin is an element ID or a pair of scene coordinates.
+  --output table shows one row per comment with how long ago it was written, and shortens long text. The pin is an element ID or a pair of scene coordinates.
 `,
     )
     .action(async (sceneId: string, options, command: Command) => {

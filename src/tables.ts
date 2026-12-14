@@ -1,4 +1,4 @@
-import { column, pick } from "./table.js";
+import { column, pick, timeAgo } from "./table.js";
 
 import type { TableSpec } from "./table.js";
 
@@ -36,6 +36,8 @@ export const commentTable: TableSpec = {
       value: (row) => pick(row, "thread.elementId") ?? `${pick(row, "thread.x")},${pick(row, "thread.y")}`,
     },
     { header: "author", value: (row) => pick(row, "comment.author.name") ?? pick(row, "comment.author.id") },
+    // The JSON output has the exact time. A table is for reading, where a comment's age says more.
+    { header: "created", value: (row) => timeAgo(pick(row, "comment.created")) },
     column("text", "comment.text"),
   ],
 };

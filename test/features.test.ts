@@ -60,11 +60,15 @@ const READONLY_LINK = {
   embedHtml: '<iframe src="https://link.excalidraw.com/readonly/link_1"></iframe>',
 };
 
+const HOUR = 3_600_000;
+/** A time far enough inside its unit that the table shows the same age for the whole test run. */
+const timeBefore = (milliseconds: number) => new Date(Date.now() - milliseconds - HOUR / 2).toISOString();
+
 const COMMENT = {
   id: "comment_1",
   text: "Which label?",
   author: { id: "user_1", name: "Ada", isGuest: false },
-  created: "2026-09-07T10:00:00.000Z",
+  created: timeBefore(48 * HOUR),
   updated: null,
   reactions: [],
 };
@@ -73,7 +77,7 @@ const REPLY = {
   id: "comment_2",
   text: "This one.\nThanks!",
   author: { id: "user_2", name: null, isGuest: true },
-  created: "2026-09-07T10:05:00.000Z",
+  created: timeBefore(3 * HOUR),
 };
 const THREAD = {
   id: "thread_1",
@@ -1189,10 +1193,10 @@ test("comments list returns whole threads, filters by status and shows each repl
 
     const lines = (await list("-o", "table")).stdout.trimEnd().split("\n");
     assert.equal(lines.length, 4);
-    assert.match(lines[0], /^THREAD\s+STATUS\s+PIN\s+AUTHOR\s+TEXT$/);
-    assert.match(lines[1], /^thread_1\s+open\s+box\s+Ada\s+Which label\?$/);
-    assert.match(lines[2], /^thread_1\s+open\s+box\s+user_2\s+This one\. Thanks!$/);
-    assert.match(lines[3], /^thread_2\s+resolved\s+0,-20\s+Ada\s+Which label\?$/);
+    assert.match(lines[0], /^THREAD\s+STATUS\s+PIN\s+AUTHOR\s+CREATED\s+TEXT$/);
+    assert.match(lines[1], /^thread_1\s+open\s+box\s+Ada\s+2d ago\s+Which label\?$/);
+    assert.match(lines[2], /^thread_1\s+open\s+box\s+user_2\s+3h ago\s+This one\. Thanks!$/);
+    assert.match(lines[3], /^thread_2\s+resolved\s+0,-20\s+Ada\s+2d ago\s+Which label\?$/);
     assert.deepEqual(calls.map((call) => call.query), [{}, { status: "open" }, { status: "resolved" }, {}]);
   });
 });
@@ -1241,7 +1245,8 @@ test("comments rejects invalid filters, text and pins before making a request", 
     await rejects(["create", "scene_1"], /--text or --text-file/);
     await rejects(["create", "scene_1", "--text", "   "], /--text.*blank/);
     await rejects(["reply", "scene_1", "thread_1", "--text", "ok", "--text-file", "-"], /--text or --text-file/);
-    await rejects(["reply", "scene_1", "thread_1", "--text-file", "-"], /10,000 characters/, "x".repeat(10_001));
+    await rejects(["reply", "scene_1", "thread_1", "--text-file", "-"], /--text-file: .*10,000 characters/, "x".repeat(10_001));
+    await rejects(["create", "scene_1", "--text-file", "-"], /--text-file: .*blank/, " \n");
     const create = ["create", "scene_1", "--text", "ok"];
     await rejects([...create, "--element-id", ""], /--element-id/);
     await rejects([...create, "--x", "0"], /--x and --y/);
