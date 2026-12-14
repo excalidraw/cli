@@ -26,7 +26,7 @@ Render Excalidraw drawings and Mermaid diagrams from your terminal, free and wit
 - 🧜 **Mermaid to Excalidraw**: flowcharts, sequence, class, ER and state diagrams, mind maps, Gantt charts, quadrant charts and timelines become editable shapes, laid out and colored as the Excalidraw+ MCP does. `excalidraw diagram` does the same for nodes and edges listed in JSON.
 - 🩺 **Layout check**: `excalidraw check` finds text that doesn't fit, arrows through shapes and other layout problems, as the Excalidraw+ MCP reports them.
 - 🔒 **Runs locally**: uses the browser you already have. Nothing is uploaded, no account needed.
-- ☁️ **Excalidraw+ workspace**: log in with your browser, then manage scenes, collections, share links, presentations, members and audit logs.
+- ☁️ **Excalidraw+ workspace**: log in with your browser, then manage scenes, comments, collections, share links, presentations, members and audit logs.
 - 🤖 **Made for scripts and AI agents**: JSON output, stdin and stdout, `EXCALIDRAW_API_KEY`, and scenes written as short element skeletons, converted as the Excalidraw+ MCP does.
 - ✏️ **Excalidraw+ MCP tools, no setup**: `excalidraw mcp` gives agents the drawing tools (diagrams, charts, slides, screenshots) through the CLI's login.
 
@@ -50,6 +50,7 @@ excalidraw check flow.excalidraw
 # With Excalidraw+
 excalidraw login --web    # log in with your browser
 excalidraw scenes list --output table
+excalidraw comments list <sceneId> --status open --output table
 excalidraw scenes render <sceneId> --out scene.png
 ```
 

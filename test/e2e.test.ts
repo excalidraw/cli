@@ -24,6 +24,8 @@ type SceneContent = {
   appState: { viewBackgroundColor: string };
 };
 type Identity = { keyType: string; workspace: Collection };
+type Comment = Resource & { text: string };
+type CommentThread = Resource & { elementId: string | null; comments: Comment[] };
 
 const liveApiEnv = {
   EXCALIDRAW_API_URL: process.env.EXCALIDRAW_API_URL,
@@ -209,6 +211,28 @@ liveTest("scenes update", async (t) => {
 
   const unpinned = await runStepJson<Scene>(t, "Unpin scene", ["scenes", "update", sceneId, "--no-pinned"]);
   assert.equal(unpinned.metadata.pinned, false);
+});
+
+liveTest("comments create, reply and list on a scene element", async (t) => {
+  assert.ok(sceneId, "previous step should create sceneId");
+  const elementId = "rectElement0000000001";
+  const thread = await runStepJson<CommentThread>(t, "Start a thread", [
+    "comments", "create", sceneId, "--element-id", elementId, "--text", "Check this rectangle.",
+  ]);
+  assert.ok(thread.id);
+  assert.equal(thread.elementId, elementId);
+  assert.equal(thread.comments[0].text, "Check this rectangle.");
+
+  const reply = await runStepJson<Comment>(t, "Reply to the thread", [
+    "comments", "reply", sceneId, thread.id, "--text", "Checked.",
+  ]);
+  assert.equal(reply.text, "Checked.");
+  const { threads } = await runStepJson<{ threads: CommentThread[] }>(t, "List open threads", [
+    "comments", "list", sceneId, "--status", "open",
+  ]);
+  const listed = threads.find((item) => item.id === thread.id);
+  assert.ok(listed);
+  assert.deepEqual(listed.comments.map((comment) => comment.id), [thread.comments[0].id, reply.id]);
 });
 
 liveTest("scenes share turns the public link on and off", async (t) => {

@@ -23,6 +23,23 @@ export const readOnlyLinkTable: TableSpec = {
   columns: [column("id", "id"), column("name", "name"), column("status", "status"), column("created", "created")],
 };
 
+const threads = listRows("threads");
+const comments = listRows("comments");
+
+export const commentTable: TableSpec = {
+  rows: (value) => threads(value).flatMap((thread) => comments(thread).map((comment) => ({ thread, comment }))),
+  columns: [
+    column("thread", "thread.id"),
+    { header: "status", value: (row) => (pick(row, "thread.resolved") ? "resolved" : "open") },
+    {
+      header: "pin",
+      value: (row) => pick(row, "thread.elementId") ?? `${pick(row, "thread.x")},${pick(row, "thread.y")}`,
+    },
+    { header: "author", value: (row) => pick(row, "comment.author.name") ?? pick(row, "comment.author.id") },
+    column("text", "comment.text"),
+  ],
+};
+
 export const collectionTable: TableSpec = {
   rows: listRows("data"),
   columns: [column("id", "id"), column("name", "name"), column("created", "created")],
