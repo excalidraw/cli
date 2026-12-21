@@ -29,6 +29,7 @@
   "scripts": {
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "build": "pnpm run clean && tsc -p tsconfig.json && tsc -p tsconfig.layout.json && node scripts/build.mjs && node scripts/build-renderer.mjs && node scripts/build-layout.mjs && node scripts/build-reference.mjs",
+    "build:native": "pnpm run build && node scripts/build-native.mjs",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.layout.json && pnpm run typecheck:test",
     "typecheck:test": "tsc -p tsconfig.test.json",
     "test": "pnpm run build && pnpm run typecheck:test && node --test test/integration.test.ts test/features.test.ts test/oauth.test.ts test/update.test.ts test/render-validation.test.ts test/reference.test.ts test/mcp.test.ts",
@@ -36,9 +37,6 @@
     "test:e2e": "pnpm run build && pnpm run typecheck:test && node --test test/e2e.test.ts",
     "bench": "node scripts/bench.mjs",
     "prepublishOnly": "pnpm run test"
-  },
-  "dependencies": {
-    "playwright-core": "1.63.0"
   },
   "devDependencies": {
     "@clack/prompts": "1.8.1",
@@ -52,6 +50,7 @@
     "commander": "^14.0.2",
     "esbuild": "^0.28.2",
     "pele": "1.13.0",
+    "playwright-core": "1.63.0",
     "pngjs": "^7.0.0",
     "typescript": "^5.9.3",
     "undici": "7.30.1",

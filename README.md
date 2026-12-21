@@ -38,6 +38,8 @@ npm install -g @excalidraw/cli
 
 Or run it without installing: `npx @excalidraw/cli --help`. Requires Node.js 22 or newer. `excalidraw update` updates it.
 
+For a standalone executable, see the [native builds](docs/README.md#native-builds) for Linux and Apple silicon. They run without Node.js or Bun.
+
 ## Quick start
 
 ```bash

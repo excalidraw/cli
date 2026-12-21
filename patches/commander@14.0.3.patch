@@ -1,0 +1,7 @@
+diff --git a/lib/command.js b/lib/command.js
+--- a/lib/command.js
++++ b/lib/command.js
+@@ -3,3 +3,2 @@
+ const path = require('node:path');
+ const fs = require('node:fs');
+-const process = require('node:process');

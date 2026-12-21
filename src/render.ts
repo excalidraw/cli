@@ -1,15 +1,7 @@
-import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
-import { chromium, firefox } from "playwright-core";
 import { z } from "zod/v4";
-import { findBrowser } from "./browser.js";
-import { createFontLoader } from "./fonts.js";
-import { PROXY_VARIABLE } from "./http.js";
-import { checkSceneInBrowser, convertMermaidInBrowser, convertSkeletonsInBrowser } from "./layout-page.js";
+import { withRenderPage, type BrowserOptions, type Page } from "./render-session.js";
 import { isSkeletonElement } from "./layout/api.js";
-import { renderInBrowser, waitForEveryFontFace } from "./render-page.js";
 
-import type { Page, Route } from "playwright-core";
 import type { CheckSceneOptions, DiagramSpecInput, MermaidDiagramOptions } from "./layout/api.js";
 import type { ImageOptions } from "./schemas.js";
 
@@ -42,15 +34,6 @@ const ElementSchema = z
   });
 
 const FRAME_TYPES = new Set(["frame", "magicframe"]);
-
-// Requests are fulfilled in memory. No HTTP server or external renderer is involved.
-// scripts/build-renderer.mjs points the renderer's fonts at this origin.
-const ORIGIN = "http://excalidraw-renderer.local";
-const FONT_PATH = /^\/fonts\/[0-9a-f]{64}\.woff2$/;
-// The font-subsetting WebAssembly SVG exports use, stored as base64 (see scripts/build-renderer.mjs).
-const WASM_PATH = /^\/wasm\/\d+$/;
-const RENDERER_URL = `${ORIGIN}/renderer.js`;
-const LAYOUT_URL = `${ORIGIN}/layout.js`;
 
 const SceneSchema = z.object({
   elements: z.array(ElementSchema),
@@ -135,146 +118,6 @@ export function orderedFrames(scene: RenderScene) {
   return frames;
 }
 
-const MAX_BROWSER_OUTPUT_LINES = 10;
-
-/**
- * Playwright's launch errors repeat the browser's whole command line in a call log. Keeps the
- * reason and the last lines the browser printed to stderr, which usually say what went wrong.
- */
-function describeLaunchError(error: unknown) {
-  if (!(error instanceof Error)) {
-    return String(error);
-  }
-  const [reason = "", ...lines] = error.message.split("\n");
-  const output = new Set(lines.flatMap((line) => /^\s*(?:- )?\[pid=\d+\]\[err\] (.+)$/.exec(line)?.[1] ?? []));
-  return [
-    reason.replace(/^browserType\.launch: /, ""),
-    ...[...output].slice(-MAX_BROWSER_OUTPUT_LINES).map((line) => `  ${line}`),
-  ].join("\n");
-}
-
-type BrowserOptions = Pick<ImageOptions, "browserPath" | "timeout" | "fontsUrl">;
-
-/** What `fn` gets from withRenderPage: the page, and a way to give the next step a full timeout. */
-type RenderPage = { page: Page; restartDeadline: () => void };
-
-/**
- * Starts a browser, opens a page that can load the renderer (and the Mermaid converter), and runs
- * `fn` in it. Startup, font downloads and `fn` share options.timeout, unless `fn` restarts the
- * deadline between steps. The browser receives only scene data and the public renderer, never API
- * credentials.
- */
-async function withRenderPage<T>(options: BrowserOptions, fn: (context: RenderPage) => Promise<T>) {
-  const { path: executablePath, kind } = await findBrowser(options.browserPath);
-  // The build writes the @excalidraw/utils browser bundle, the Mermaid converter, its WebAssembly
-  // and the fonts next to this file.
-  const files = (pathname: string) =>
-    pathname === "/renderer.js" || pathname === "/layout.js"
-      ? { url: new URL(`.${pathname}`, import.meta.url), contentType: "text/javascript" }
-      : WASM_PATH.test(pathname)
-        ? { url: new URL(`.${pathname}.txt`, import.meta.url), contentType: "text/plain" }
-        : undefined;
-  // Font downloads get half the deadline, which leaves time to draw with fallback glyphs if a mirror hangs.
-  const fonts = createFontLoader({
-    mirrors: options.fontsUrl,
-    deadline: Date.now() + Math.floor(options.timeout / 2),
-  });
-  // Rejects with the first reason the render can't go on: the deadline, or a file the page needs
-  // that can't be read, which would otherwise leave the page waiting until the deadline.
-  let fail!: (error: Error) => void;
-  const failed = new Promise<never>((_, reject) => {
-    fail = reject;
-  });
-  // Raced below once the browser is up; until then, a rejection has no other handler.
-  failed.catch(() => undefined);
-  let timer: NodeJS.Timeout | undefined;
-  const restartDeadline = () => {
-    clearTimeout(timer);
-    timer = setTimeout(
-      () => fail(new Error(`Rendering timed out after ${options.timeout} ms. Try a smaller scene or increase --timeout.`)),
-      options.timeout,
-    );
-  };
-  restartDeadline();
-  const browser = await (kind === "firefox" ? firefox : chromium)
-    .launch({
-      executablePath,
-      // An installed Firefox is driven over WebDriver BiDi; Playwright's own Firefox protocol needs its patched build.
-      channel: kind === "firefox" ? "moz-firefox" : undefined,
-      headless: true,
-      timeout: options.timeout,
-      // Without the API key, and without proxy settings: the page gets everything through
-      // page.route(), so all a proxy would see is the browser's own background requests.
-      env: Object.fromEntries(
-        Object.entries(process.env).filter(
-          (entry): entry is [string, string] =>
-            entry[0] !== "EXCALIDRAW_API_KEY" && !PROXY_VARIABLE.test(entry[0]) && entry[1] !== undefined,
-        ),
-      ),
-    })
-    .catch((error: unknown) => {
-      clearTimeout(timer);
-      throw new Error(
-        `Could not start ${kind === "firefox" ? "Firefox" : "the browser"} at ${executablePath}: ${describeLaunchError(error)}\nPass --browser-path or set EXCALIDRAW_BROWSER_PATH to use another Chrome, Chromium, Edge, or Firefox.`,
-        { cause: error },
-      );
-    });
-  // Requests are answered in memory: the renderer and converter, their files, and fonts.
-  const serve = async (route: Route) => {
-    const url = new URL(route.request().url());
-    const file = files(url.pathname);
-    if (url.origin !== ORIGIN) {
-      await route.abort();
-    } else if (url.pathname === "/") {
-      await route.fulfill({
-        contentType: "text/html",
-        body: '<!doctype html><meta charset="utf-8"><title>Excalidraw render</title>',
-      });
-    } else if (file) {
-      const body = await readFile(file.url).catch((error: NodeJS.ErrnoException) => {
-        fail(
-          new Error(
-            `Could not read ${fileURLToPath(file.url)} (${error.code ?? error.message}). Reinstall the CLI to restore it.`,
-          ),
-        );
-        return undefined;
-      });
-      await (body ? route.fulfill({ contentType: file.contentType, body }) : route.abort()).catch(
-        () => undefined,
-      );
-    } else if (FONT_PATH.test(url.pathname)) {
-      // The browser only requests the fonts the scene's text needs. A missing font makes it
-      // fall back to the next family. Errors after a timeout closed the page are moot.
-      const font = await fonts.load(url.pathname.slice("/fonts/".length, -".woff2".length));
-      await (font ? route.fulfill({ contentType: "font/woff2", body: font }) : route.abort()).catch(
-        () => undefined,
-      );
-    } else {
-      await route.abort();
-    }
-  };
-
-  let result: T;
-
-  try {
-    result = await Promise.race([
-      (async () => {
-        const page = await browser.newPage({ serviceWorkers: "block" });
-        await page.route("**/*", (route) => serve(route).catch(fail));
-        await page.goto(`${ORIGIN}/`);
-        await page.evaluate(waitForEveryFontFace);
-        return fn({ page, restartDeadline });
-      })(),
-      failed,
-    ]);
-  } finally {
-    clearTimeout(timer);
-    await browser.close();
-  }
-
-  return { result, warning: fonts.warning() };
-}
-
 export type RenderedImage = {
   data: Buffer;
   width: number;
@@ -292,7 +135,7 @@ async function renderInPage(
   format: RenderFormat,
   options: ImageOptions,
 ): Promise<RenderedImage> {
-  const result = await page.evaluate(renderInBrowser, {
+  const result = await page.evaluate("render", {
     scene,
     frame,
     format,
@@ -304,9 +147,8 @@ async function renderInPage(
       theme: options.theme,
       transparent: options.transparent,
     },
-    moduleUrl: RENDERER_URL,
   });
-  const data = format === "png" ? Buffer.from(result.data, "base64") : Buffer.from(result.data, "utf8");
+  const data = typeof result.data === "string" ? Buffer.from(result.data, "utf8") : result.data;
   if (format === "png" && !data.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))) {
     throw new Error("The browser could not encode the scene as PNG. Try smaller output dimensions.");
   }
@@ -359,7 +201,7 @@ export async function renderScene(
       }
       await onImage(await renderInPage(page, scene, frame, options.format, options), index, frames.length);
     }
-  });
+  }, options.format === "svg");
   return { warning, warnings };
 }
 
@@ -384,11 +226,9 @@ export function hasSkeletons(input: unknown) {
  */
 async function convertSkeletonsInPage(page: Page, input: unknown, existing: unknown[] = []) {
   const scene = SkeletonSceneSchema.parse(input);
-  const converted = await page.evaluate(convertSkeletonsInBrowser, {
+  const converted = await page.evaluate("skeletons", {
     elements: scene.elements,
     existing,
-    layoutUrl: LAYOUT_URL,
-    rendererUrl: RENDERER_URL,
   });
   if ("error" in converted) {
     throw new Error(converted.error);
@@ -413,7 +253,7 @@ export async function convertMermaid(
   render?: { format: RenderFormat; options: ImageOptions },
 ) {
   return withRenderPage(options, async ({ page }) => {
-    const converted = await page.evaluate(convertMermaidInBrowser, {
+    const converted = await page.evaluate("mermaid", {
       ...(typeof input === "string" ? { definition: input } : { spec: input.spec }),
       options: {
         elbow: options.elbow,
@@ -424,8 +264,6 @@ export async function convertMermaid(
         rankSpacing: options.rankSpacing,
         title: options.title,
       },
-      layoutUrl: LAYOUT_URL,
-      rendererUrl: RENDERER_URL,
     });
     if ("error" in converted) {
       throw new Error(
@@ -451,7 +289,7 @@ export async function convertMermaid(
       layoutIssues: converted.layoutIssues,
       warnings: converted.warnings ?? [],
     };
-  });
+  }, render?.format === "svg");
 }
 
 /**
@@ -470,7 +308,7 @@ export async function checkScene(input: unknown, options: BrowserOptions & Check
   return withRenderPage(options, async ({ page }) => {
     const converted = ready ? undefined : await convertSkeletonsInPage(page, input);
     const scene = ready ?? validate(converted!.scene);
-    const result = await page.evaluate(checkSceneInBrowser, {
+    const result = await page.evaluate("check", {
       elements: scene.elements,
       options: {
         elementIds: options.elementIds,
@@ -478,8 +316,6 @@ export async function checkScene(input: unknown, options: BrowserOptions & Check
         maxIssues: options.maxIssues,
         budgetMs: options.budgetMs,
       },
-      layoutUrl: LAYOUT_URL,
-      rendererUrl: RENDERER_URL,
     });
     return { ...result, warnings: converted?.warnings ?? [] };
   });

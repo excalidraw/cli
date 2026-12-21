@@ -9,7 +9,7 @@ import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify, stripVTControlCharacters } from "node:util";
 import test from "node:test";
-import { assertExecError, cliEnv } from "./helpers.ts";
+import { assertExecError, cliEnv, nativeBinary } from "./helpers.ts";
 
 const execFileAsync = promisify(execFile);
 const dist = fileURLToPath(new URL("../dist", import.meta.url));
@@ -290,3 +290,16 @@ test(
     assert.equal(registry.registryRequests(), 2);
   },
 );
+
+test("native update points to a matching binary and never installs the Node package", { skip: !nativeBinary }, async (t) => {
+  const registry = await startRegistry("999.0.0");
+  t.after(() => registry.close());
+  const env = cliEnv({ npm_config_registry: registry.origin, PATH: "" });
+  const { stdout } = await execFileAsync(nativeBinary!, ["update", "--check"], { env });
+  assert.equal(JSON.parse(stdout).updateAvailable, true);
+  await assert.rejects(execFileAsync(nativeBinary!, ["update"], { env }), (error) => {
+    assertExecError(error);
+    assert.ok(error.stderr.includes(`github.com/excalidraw/cli/releases/latest/download/excalidraw-${process.platform}-${process.arch}.tgz`));
+    return true;
+  });
+});

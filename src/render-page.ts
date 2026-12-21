@@ -2,7 +2,7 @@ import type { RenderElement, RenderFormat, RenderScene } from "./render.js";
 import type { ImageOptions } from "./schemas.js";
 
 /**
- * Serialized by Playwright and executed in the page before any export or Mermaid conversion.
+ * Executed in the page before any export or Mermaid conversion.
  * FontFaceSet.load() rejects as soon as one matching face fails, while the others may still be
  * loading. Excalidraw and Pele catch that rejection and measure or draw right away, with fallback
  * glyphs for text whose font arrives moments later. Wait for every pending face before passing the
@@ -26,8 +26,8 @@ export function waitForEveryFontFace() {
 }
 
 /**
- * Serialized by Playwright and executed in the browser; keep runtime dependencies inside it.
- * Draws the frame's contents, clipped to it, or with null the whole scene. Returns a PNG as base64
+ * Executed in the browser; keep runtime dependencies inside it.
+ * Draws the frame's contents, clipped to it, or with null the whole scene. Returns a PNG blob
  * or an SVG as markup.
  */
 export async function renderInBrowser({
@@ -50,7 +50,7 @@ export async function renderInBrowser({
   const wasmGlobal = globalThis as { excalidrawSubsetWasm?: string[] };
   if (format === "svg" && !wasmGlobal.excalidrawSubsetWasm) {
     wasmGlobal.excalidrawSubsetWasm = await Promise.all(
-      [0, 1].map(async (index) => (await fetch(new URL(`/wasm/${index}`, moduleUrl))).text()),
+      [0, 1].map(async (index) => (await fetch(new URL(`./wasm/${index}`, moduleUrl))).text()),
     );
   }
 
@@ -155,7 +155,12 @@ export async function renderInBrowser({
       },
     },
   });
-  const data = canvas.toDataURL("image/png").split(",")[1]!;
+  const data = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) resolve(blob);
+      else reject(new Error("The browser could not encode the scene as PNG. Try smaller output dimensions."));
+    }, "image/png");
+  });
   const result = { data, width: canvas.width, height: canvas.height, limitedBy };
   // Release the canvas's memory before the next frame is drawn.
   canvas.width = 0;

@@ -13,6 +13,9 @@ concurrency:
 
 # Actions are pinned to commits; the comments name the release.
 jobs:
+  native:
+    uses: ./.github/workflows/native.yml
+
   test:
     name: Tests
     runs-on: ubuntu-24.04

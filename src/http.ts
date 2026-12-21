@@ -54,11 +54,16 @@ function usable(setting: ProxySetting | undefined) {
   return undefined;
 }
 
+// Unlike Node, Bun automatically reads proxy variables on every fetch.
+// When the CLI rejects the proxy, explicitly suppress that lookup.
+const directFetch: typeof fetch = (url, init) =>
+  fetch(url, { ...init, proxy: false } as RequestInit);
+
 async function proxiedFetch(httpsSetting?: ProxySetting, httpSetting?: ProxySetting): Promise<typeof fetch> {
   const httpsProxy = usable(httpsSetting);
   const httpProxy = usable(httpSetting);
   if (!httpsProxy && !httpProxy) {
-    return fetch;
+    return directFetch;
   }
   const module = await import("undici");
   // undici is CommonJS: in a split bundle, its exports are only the default export's properties.
@@ -70,7 +75,7 @@ async function proxiedFetch(httpsSetting?: ProxySetting, httpSetting?: ProxySett
     dispatcher = new EnvHttpProxyAgent({ httpsProxy: httpsProxy ?? "", httpProxy: httpProxy ?? "" });
   } catch (error) {
     warn(`Ignoring the proxy settings (${error instanceof Error ? error.message : String(error)}). Connecting directly instead.`);
-    return fetch;
+    return directFetch;
   }
   return ((url: URL | string, options?: RequestInit) =>
     undiciFetch(url, { ...(options as object), dispatcher })) as unknown as typeof fetch;

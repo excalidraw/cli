@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import test from "node:test";
-import { assertExecError, cliEnv } from "./helpers.ts";
+import { assertExecError, cliCommand, cliEnv } from "./helpers.ts";
 import { renderFixture } from "./render-fixture.ts";
 
 const execFileAsync = promisify(execFile);
@@ -78,7 +78,7 @@ test("render rejects invalid scenes and options without changing the output file
   for (const item of cases) {
     await writeFile(input, JSON.stringify(item.scene));
     await assert.rejects(
-      execFileAsync(process.execPath, [cliPath, "render", input, "--out", out, ...item.args], {
+      execFileAsync(...cliCommand(["render", input, "--out", out, ...item.args]), {
         env: cliEnv({ EXCALIDRAW_BROWSER_PATH: "" }),
       }),
       (error: unknown) => {
@@ -102,7 +102,7 @@ test("browser detection skips a wrapper for a missing snap, and a failed launch 
   await writeFile(input, JSON.stringify(renderFixture()));
 
   await assert.rejects(
-    execFileAsync(process.execPath, [cliPath, "render", input, "--out", join(directory, "scene.png")], {
+    execFileAsync(...cliCommand(["render", input, "--out", join(directory, "scene.png")]), {
       env: cliEnv({ PATH: directory, EXCALIDRAW_BROWSER_PATH: "" }),
     }),
     (error: unknown) => {
@@ -118,7 +118,7 @@ test("browser detection skips a wrapper for a missing snap, and a failed launch 
   const firefox = join(directory, "firefox");
   await writeFile(firefox, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
   await assert.rejects(
-    execFileAsync(process.execPath, [cliPath, "render", input, "--out", join(directory, "scene.png"), "--browser-path", firefox], {
+    execFileAsync(...cliCommand(["render", input, "--out", join(directory, "scene.png"), "--browser-path", firefox]), {
       env: cliEnv({ PATH: directory }),
     }),
     (error: unknown) => {
@@ -132,8 +132,7 @@ test("browser detection skips a wrapper for a missing snap, and a failed launch 
 test("scenes render still requires API authentication", async () => {
   await assert.rejects(
     execFileAsync(
-      process.execPath,
-      [cliPath, "scenes", "render", "scene_1", "--out", "unused.png"],
+      ...cliCommand(["scenes", "render", "scene_1", "--out", "unused.png"]),
       {
         env: cliEnv(),
       },
@@ -172,7 +171,7 @@ test("--out - refuses to write PNG bytes to a terminal before reading input or c
 
 test("--all-frames needs a directory, not stdout", async () => {
   await assert.rejects(
-    execFileAsync(process.execPath, [cliPath, "render", "-", "--all-frames", "--out", "-"], { env: cliEnv() }),
+    execFileAsync(...cliCommand(["render", "-", "--all-frames", "--out", "-"]), { env: cliEnv() }),
     (error: unknown) => {
       assertExecError(error);
       assert.match(error.stderr, /--all-frames writes one file per frame; pass a directory to --out/);
@@ -195,7 +194,7 @@ test("mermaid rejects empty input and conflicting formats before starting a brow
   for (const item of cases) {
     await writeFile(input, item.definition);
     await assert.rejects(
-      execFileAsync(process.execPath, [cliPath, "mermaid", input, ...item.args, "--browser-path", "missing-browser"], {
+      execFileAsync(...cliCommand(["mermaid", input, ...item.args, "--browser-path", "missing-browser"]), {
         env: cliEnv({ EXCALIDRAW_BROWSER_PATH: "" }),
       }),
       (error: unknown) => {
@@ -222,7 +221,7 @@ test("check rejects invalid scenes and options before starting a browser", async
   for (const item of cases) {
     await writeFile(input, JSON.stringify(item.scene));
     await assert.rejects(
-      execFileAsync(process.execPath, [cliPath, "check", input, ...item.args, "--browser-path", "missing-browser"], {
+      execFileAsync(...cliCommand(["check", input, ...item.args, "--browser-path", "missing-browser"]), {
         env: cliEnv({ EXCALIDRAW_BROWSER_PATH: "" }),
       }),
       (error: unknown) => {
@@ -249,7 +248,7 @@ test("diagram rejects invalid specs before starting a browser", async (t) => {
   for (const item of cases) {
     await writeFile(input, JSON.stringify(item.spec));
     await assert.rejects(
-      execFileAsync(process.execPath, [cliPath, "diagram", input, "--out", join(directory, "out.png"), "--browser-path", "missing-browser"], {
+      execFileAsync(...cliCommand(["diagram", input, "--out", join(directory, "out.png"), "--browser-path", "missing-browser"]), {
         env: cliEnv({ EXCALIDRAW_BROWSER_PATH: "" }),
       }),
       (error: unknown) => {

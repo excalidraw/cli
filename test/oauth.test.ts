@@ -6,15 +6,13 @@ import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import test from "node:test";
-import { assertExecError, cliEnv, escapeRegExp } from "./helpers.ts";
+import { assertExecError, cliCommand, cliEnv, escapeRegExp } from "./helpers.ts";
 
 import type { AddressInfo } from "node:net";
 
 const execFileAsync = promisify(execFile);
-const cliPath = fileURLToPath(new URL("../dist/main.js", import.meta.url));
 
 const CLIENT_ID = "https://api.excalidraw.com/oauth/excalidraw-cli.json";
 const WORKSPACE = { id: "ws_1", name: "Acme", subscriptionStatus: "active" };
@@ -201,7 +199,7 @@ async function setUp(t: test.TestContext) {
   const credentialsFile = join(dir, "excalidraw-cli", "credentials.json");
   const env = cliEnv({ XDG_CONFIG_HOME: dir, BROWSER: browser, EXCALIDRAW_API_KEY: "" });
   const run = (args: string[]) =>
-    execFileAsync(process.execPath, [cliPath, "--api-url", server.state.origin, ...args], { env, timeout: 30_000 });
+    execFileAsync(...cliCommand(["--api-url", server.state.origin, ...args]), { env, timeout: 30_000 });
   const saved = async () => JSON.parse(await readFile(credentialsFile, "utf8")).origins[server.state.origin];
 
   return { server: server.state, run, saved, credentialsFile };
@@ -364,7 +362,7 @@ test("login --web explains an API that doesn't support logging in with the brows
 
 test("login refuses --web together with --api-key", async () => {
   await assert.rejects(
-    () => execFileAsync(process.execPath, [cliPath, "login", "--web", "--api-key", "uk-x"], { env: cliEnv() }),
+    () => execFileAsync(...cliCommand(["login", "--web", "--api-key", "uk-x"]), { env: cliEnv() }),
     (error: unknown) => {
       assertExecError(error);
       assert.match(error.stderr, /Pass either --web or --api-key, not both\./);

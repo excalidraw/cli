@@ -9,5 +9,5 @@
 - Rate-limited and failed read requests are retried, see `--retries` and `--request-timeout`. Retry notices go to stderr, so stdout stays parseable.
 - Any error exits with status 1. `check` also exits with status 1 when it finds a layout error, or with `--strict`, any layout issue; its JSON is printed either way.
 - Agents can draw with the Excalidraw+ MCP tools through `excalidraw mcp`, with no MCP server to configure; see [MCP tools](mcp.md).
-- API requests send `User-Agent: excalidraw-cli/<version> node/<version> <platform>-<arch>`, so the API can tell CLI usage apart from other API clients.
+- API requests send `User-Agent: excalidraw-cli/<version> node/<version> <platform>-<arch>`, with `bun/<version>` in place of `node/<version>` for native builds.
 - The update check only runs when stdout and stderr are both a terminal, and never in CI (`CI` set), so it doesn't touch piped output or slow down scripts.

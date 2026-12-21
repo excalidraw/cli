@@ -4,13 +4,12 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  commander@14.0.3: dd63aace6835f4d86a91fe34f5d63c054f854443d73c1446d85ea815313c642a
+
 importers:
 
   .:
-    dependencies:
-      playwright-core:
-        specifier: 1.63.0
-        version: 1.63.0
     devDependencies:
       '@clack/prompts':
         specifier: 1.8.1
@@ -38,13 +37,16 @@ importers:
         version: 5.6.2
       commander:
         specifier: ^14.0.2
-        version: 14.0.3
+        version: 14.0.3(patch_hash=dd63aace6835f4d86a91fe34f5d63c054f854443d73c1446d85ea815313c642a)
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
       pele:
         specifier: 1.13.0
         version: 1.13.0
+      playwright-core:
+        specifier: 1.63.0
+        version: 1.63.0
       pngjs:
         specifier: ^7.0.0
         version: 7.0.0
@@ -504,7 +506,7 @@ snapshots:
 
   chalk@5.6.2: {}
 
-  commander@14.0.3: {}
+  commander@14.0.3(patch_hash=dd63aace6835f4d86a91fe34f5d63c054f854443d73c1446d85ea815313c642a): {}
 
   crc-32@0.3.0: {}
 
