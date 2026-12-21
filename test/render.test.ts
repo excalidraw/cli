@@ -11,11 +11,10 @@ import test from "node:test";
 import type { TestContext } from "node:test";
 import { PNG } from "pngjs";
 import { FONT_DATA_URL, readUtilsBundle, sha256 } from "../scripts/embedded-fonts.mjs";
-import { assertExecError, cliEnv, escapeRegExp, runWithStdout, startProxy } from "./helpers.ts";
+import { assertExecError, cliCommand, cliEnv, escapeRegExp, runWithStdout, startProxy } from "./helpers.ts";
 import { renderFixture, textFixture } from "./render-fixture.ts";
 
 const execFileAsync = promisify(execFile);
-const cliPath = fileURLToPath(new URL("../dist/main.js", import.meta.url));
 
 type RunOptions = { env?: NodeJS.ProcessEnv; cwd?: string; cli?: string };
 
@@ -36,14 +35,14 @@ function execOptions({ env, cwd }: RunOptions) {
 }
 
 function runCli(args: string[], input?: unknown, options: RunOptions = {}) {
-  const child = execFileAsync(process.execPath, [options.cli ?? cliPath, ...args], execOptions(options));
+  const child = execFileAsync(...cliCommand(args, options.cli), execOptions(options));
   child.child.stdin?.end(input === undefined ? undefined : JSON.stringify(input));
   return child;
 }
 
 /** Like runCli, but captures stdout as bytes. */
 function runPngCli(args: string[], input?: unknown, options: RunOptions = {}) {
-  const child = execFileAsync(process.execPath, [options.cli ?? cliPath, ...args], {
+  const child = execFileAsync(...cliCommand(args, options.cli), {
     ...execOptions(options),
     encoding: "buffer",
   });
@@ -444,7 +443,7 @@ test("render accepts JSON stdin and emits only PNG stdout even with output flags
 test("--out - reports a failed stdout write once, without a stack trace", { skip: !existsSync("/dev/full") && "needs /dev/full" }, async () => {
   const full = await open("/dev/full", "w");
   try {
-    const { code, stderr } = await runWithStdout([cliPath, "render", "-", "--out", "-"], full.fd, {
+    const { code, stderr } = await runWithStdout(["render", "-", "--out", "-"], full.fd, {
       input: JSON.stringify(renderFixture()),
       env: renderEnv(),
     });
@@ -456,7 +455,7 @@ test("--out - reports a failed stdout write once, without a stack trace", { skip
 });
 
 test("--out - ends quietly with exit 0 when the reader closes stdout early", async () => {
-  const { code, stderr } = await runWithStdout([cliPath, "render", "-", "--out", "-"], "closed", {
+  const { code, stderr } = await runWithStdout(["render", "-", "--out", "-"], "closed", {
     input: JSON.stringify(renderFixture()),
     env: renderEnv(),
   });
@@ -1141,4 +1140,44 @@ test("mermaid sizes shapes to Chinese labels drawn in Xiaolai", async (t) => {
     assert.ok(!text.text.includes("\n"), `"${text.text}" fits its shape without wrapping`);
     assert.ok(text.width < container.width, `"${text.text}" ${text.width} < ${container.width}`);
   }
+});
+
+test("the render session rejects unrelated requests and closes on browser errors", { skip: process.platform === "win32" }, async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "excalidraw-browser-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const browser = join(directory, "browser.mjs");
+  const report = join(directory, "session.json");
+  await writeFile(browser, `#!/usr/bin/env node
+import assert from "node:assert/strict";
+import { readFile, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+const start = new URL(process.argv.at(-1));
+const html = await readFile(start, "utf8");
+const url = new URL(html.match(/url=([^"]+)/)[1]);
+assert.equal(url.hostname, "127.0.0.1");
+assert.ok(!process.argv.join(" ").includes(url.pathname));
+assert.equal(process.env.EXCALIDRAW_API_KEY, undefined);
+assert.equal(process.env.HTTPS_PROXY, undefined);
+const headers = { "X-Excalidraw-Render": "1" };
+assert.equal((await fetch(new URL("/next", url), { headers })).status, 404);
+assert.equal((await fetch(url + "next")).status, 404);
+assert.equal((await fetch(url + "next", { headers: { ...headers, Origin: "https://example.com" } })).status, 404);
+assert.equal((await fetch(url + "package.json")).status, 404);
+const policy = (await fetch(url)).headers.get("content-security-policy");
+assert.ok(policy.includes("default-src 'none'") && !policy.includes("unsafe-eval"));
+const job = await (await fetch(url + "next", { headers })).json();
+const endpoint = url + "result/" + job.id;
+assert.equal((await fetch(endpoint, { method: "POST", headers })).status, 404);
+await writeFile(process.env.REPORT_FILE, JSON.stringify({ start: fileURLToPath(start), url }));
+await fetch(endpoint, { method: "POST", headers: { ...headers, Origin: url.origin }, body: JSON.stringify({ error: "controlled render failure" }) });
+`, { mode: 0o700 });
+  const env = { REPORT_FILE: report, EXCALIDRAW_API_KEY: "test-key", HTTPS_PROXY: "http://127.0.0.1:9" };
+  await assert.rejects(runCli(["render", "-", "--out", "-", "--browser-path", browser], renderFixture(), { env }), (error) => {
+    assertExecError(error);
+    assert.match(error.stderr, /controlled render failure/);
+    return true;
+  });
+  const { start, url } = JSON.parse(await readFile(report, "utf8"));
+  assert.equal(existsSync(dirname(start)), false);
+  await assert.rejects(fetch(url));
 });

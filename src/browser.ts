@@ -3,7 +3,7 @@ import { access, open, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, delimiter, join, resolve } from "node:path";
 
-/** How the browser is driven: over the DevTools protocol, or Firefox over WebDriver BiDi. */
+/** Which headless launch flags and profile settings the installed browser accepts. */
 export type BrowserKind = "chromium" | "firefox";
 
 export type InstalledBrowser = { path: string; kind: BrowserKind };

@@ -5,7 +5,15 @@ import { createServer, request } from "node:http";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
+
+// Tests that copy and modify a JS install always pass its entry point explicitly.
+export const nativeBinary = process.env.EXCALIDRAW_TEST_BINARY;
+export function cliCommand(args: string[], entry?: string): [string, string[]] {
+  if (nativeBinary && !entry) return [nativeBinary, args];
+  return [process.execPath, [entry ?? fileURLToPath(new URL("../dist/main.js", import.meta.url)), ...args]];
+}
 
 type ExecError = Error & {
   code?: number | string;
@@ -51,7 +59,7 @@ export async function runWithStdout(
   stdout: number | "closed",
   { input, env }: { input?: string; env?: NodeJS.ProcessEnv } = {},
 ) {
-  const child = spawn(process.execPath, args, {
+  const child = spawn(...cliCommand(args), {
     env,
     stdio: ["pipe", stdout === "closed" ? "pipe" : stdout, "pipe"],
   });

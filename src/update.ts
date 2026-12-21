@@ -4,7 +4,7 @@ import { stripVTControlCharacters } from "node:util";
 import chalk from "chalk";
 import { cacheDirectory } from "./cache.js";
 import { httpFetch } from "./http.js";
-import { packageDirectory, packageJson } from "./package.js";
+import { native, nativeDownload, packageDirectory, packageJson } from "./package.js";
 
 const DEFAULT_REGISTRY = "https://registry.npmjs.org/";
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -17,6 +17,7 @@ const VERSION_PATTERN = /^(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+
 export type PackageManager = "npm" | "pnpm" | "yarn" | "bun" | "volta";
 
 export type Installation =
+  | { type: "native" }
   | { type: "global"; packageManager: PackageManager }
   /** Started by a runner that downloads the package on demand, and keeps a version until asked for @latest. */
   | { type: "temporary"; runner: "npx" | "pnpm dlx" | "bunx" }
@@ -46,6 +47,7 @@ export function installCommand(packageManager: PackageManager, version: string) 
  * started by, e.g. in pnpm's global directory; packageDirectory resolves symlinks, e.g. into pnpm's store.
  */
 export function detectInstallation(): Installation {
+  if (native) return { type: "native" };
   const paths = [process.argv[1], packageDirectory].filter((path) => path !== undefined).map(normalizePath);
   const matches = (pattern: RegExp) => paths.some((path) => pattern.test(path));
   const pnpmHome = process.env.PNPM_HOME ? `${normalizePath(process.env.PNPM_HOME)}/global/` : undefined;
@@ -153,6 +155,8 @@ export function isNewerVersion(candidate: string, current: string) {
 /** The update notice's last line, or nothing when the CLI can't tell how it was installed. */
 function updateHint(installation: Installation) {
   switch (installation.type) {
+    case "native":
+      return `Download ${nativeDownload} to update.`;
     case "global":
       return `Run ${chalk.cyan("excalidraw update")} to update.`;
     case "temporary":

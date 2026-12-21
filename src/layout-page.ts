@@ -7,7 +7,7 @@ import type {
   MermaidDiagramResult,
 } from "./layout/api.js";
 
-// These functions are serialized by Playwright and executed in the browser; keep runtime
+// These functions are bundled and executed in the browser; keep runtime
 // dependencies inside each of them. dist/layout.js (src/layout) does the work.
 
 type LayoutModule = {

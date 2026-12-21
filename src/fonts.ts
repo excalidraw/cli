@@ -83,11 +83,11 @@ export function createFontLoader({ mirrors, deadline }: { mirrors?: string[]; de
 
   return {
     async load(hash: string): Promise<Buffer | undefined> {
-      const packaged = await readFile(new URL(`./fonts/${hash}.woff2`, import.meta.url)).catch(() => undefined);
+      const packaged = await readFile(new URL(`../dist/fonts/${hash}.woff2`, import.meta.url)).catch(() => undefined);
       if (packaged) {
         return packaged;
       }
-      remote ??= readFile(new URL("./fonts/remote.json", import.meta.url), "utf8")
+      remote ??= readFile(new URL("../dist/fonts/remote.json", import.meta.url), "utf8")
         .then((text) => JSON.parse(text) as RemoteFonts)
         .catch(() => undefined);
       const manifest = await remote;

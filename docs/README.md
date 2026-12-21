@@ -14,6 +14,18 @@ To update, run `excalidraw update`. It installs the latest version with the pack
 
 Commands you run in a terminal check for a newer version at most once a day, while the command runs, and mention it after the output. Set `EXCALIDRAW_NO_UPDATE_NOTIFIER=1` to turn this off.
 
+### Native builds
+
+The [GitHub release](https://github.com/excalidraw/cli/releases/latest) includes standalone executables for Linux x64 and arm64 with glibc, and macOS on Apple silicon. Pick the archive for your machine. With npm, you can install it directly, for example on Linux x64.
+
+```bash
+npm install -g https://github.com/excalidraw/cli/releases/latest/download/excalidraw-linux-x64.tgz
+```
+
+For Linux arm64 use `excalidraw-linux-arm64.tgz`. For macOS use `excalidraw-darwin-arm64.tgz`. Without npm, unpack the archive and put `package/excalidraw` on your `PATH`. The executable includes its runtime and rendering assets. [Rendering](rendering.md) still needs an installed browser.
+
+Both installations provide the same `excalidraw` command, so choose one. For a native build, `excalidraw update --check` checks for new versions and `excalidraw update` prints the download link when a newer version is available. Repeat the installation to update.
+
 ## Quick start
 
 ### No account needed

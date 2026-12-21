@@ -6,3 +6,8 @@ minimumReleaseAge: 1440
 # the build uses its JS API, which loads the platform package directly.
 allowBuilds:
   esbuild: false
+
+# Bun 1.5 can trim the global process object, but retaining Commander's node:process
+# binding costs ~7 MB compressed. Both are the same object on Node and Bun.
+patchedDependencies:
+  commander@14.0.3: patches/commander@14.0.3.patch

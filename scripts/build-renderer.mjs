@@ -14,8 +14,6 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { FONT_DATA_URL, readUtilsBundle, sha256 } from "./embedded-fonts.mjs";
 
-// render.ts serves this origin to the browser.
-const ORIGIN = "http://excalidraw-renderer.local";
 const REMOTE_FAMILIES = new Set(["Xiaolai"]);
 
 const manifest = JSON.parse(await readFile(new URL("fonts.json", import.meta.url), "utf8"));
@@ -29,7 +27,7 @@ let source = (await readUtilsBundle()).replace(FONT_DATA_URL, (_, base64) => {
     throw new Error(`Embedded font ${hash} is missing from scripts/fonts.json. Run scripts/update-fonts.mjs.`);
   }
   fonts.set(hash, bytes);
-  return `"${ORIGIN}/fonts/${hash}.woff2"`;
+  return `new URL("./fonts/${hash}.woff2",import.meta.url).href`;
 });
 expect("fonts in scripts/fonts.json", fonts.size, Object.keys(manifest.fonts).length);
 
@@ -45,7 +43,7 @@ expect("font-subsetting WebAssembly modules", wasm.length, 2);
 
 // Font faces are declared as {uri:<variable>,descriptors:{unicodeRange:"..."}}.
 const urlVariables = new Map(
-  [...source.matchAll(/([\w$]+)="[^"]*\/fonts\/([0-9a-f]{64})\.woff2"/g)].map(([, name, hash]) => [name, hash]),
+  [...source.matchAll(/([\w$]+)=new URL\("\.\/fonts\/([0-9a-f]{64})\.woff2"/g)].map(([, name, hash]) => [name, hash]),
 );
 const FACE = /\{uri:([\w$]+),descriptors:\{unicodeRange:"([^"]+)"\}\}/g;
 const faceFamily = (variable) => familyOf(urlVariables.get(variable));

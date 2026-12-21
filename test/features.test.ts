@@ -5,13 +5,11 @@ import { mkdir, mkdtemp, open, readdir, readFile, rm, stat, writeFile } from "no
 import { createServer, type OutgoingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import test from "node:test";
-import { assertExecError, cliEnv, escapeRegExp, runWithStdout, startProxy } from "./helpers.ts";
+import { assertExecError, cliCommand, cliEnv, nativeBinary, escapeRegExp, runWithStdout, startProxy } from "./helpers.ts";
 
 const execFileAsync = promisify(execFile);
-const cliPath = fileURLToPath(new URL("../dist/main.js", import.meta.url));
 
 type ApiCall = {
   method: string | undefined;
@@ -340,7 +338,7 @@ async function runCli(args: string[], { origin, input, env = {}, cwd }: {
   env?: NodeJS.ProcessEnv;
   cwd?: string;
 }) {
-  const child = execFileAsync(process.execPath, [cliPath, "--api-url", origin, ...args], {
+  const child = execFileAsync(...cliCommand(["--api-url", origin, ...args]), {
     cwd,
     env: apiEnv(env),
     maxBuffer: 1024 * 1024 * 10,
@@ -899,7 +897,7 @@ test("stdout write failures print a readable error and exit 1", { skip: !existsS
   await withApi(async ({ origin }) => {
     const full = await open("/dev/full", "w");
     try {
-      const { code, stderr } = await runWithStdout([cliPath, "--api-url", origin, "scenes", "list"], full.fd, {
+      const { code, stderr } = await runWithStdout(["--api-url", origin, "scenes", "list"], full.fd, {
         env: apiEnv(),
       });
       assert.equal(code, 1);
@@ -912,7 +910,7 @@ test("stdout write failures print a readable error and exit 1", { skip: !existsS
 
 test("a reader that closes stdout early ends the command quietly with exit 0", async () => {
   await withApi(async ({ origin }) => {
-    const { code, stderr } = await runWithStdout([cliPath, "--api-url", origin, "scenes", "list", "--all"], "closed", {
+    const { code, stderr } = await runWithStdout(["--api-url", origin, "scenes", "list", "--all"], "closed", {
       env: apiEnv(),
     });
     assert.equal(code, 0);
@@ -1328,7 +1326,8 @@ test("API requests identify the CLI and its version in the User-Agent, also thro
       assert.ok(proxy.requests.length > 0);
       for (const { userAgent } of calls) {
         assert.equal(userAgent?.match(CLI_USER_AGENT)?.[1], version, userAgent);
-        assert.match(userAgent!, /^excalidraw-cli\/\S+ node\/\d+\.\d+\.\d+ [a-z0-9]+-[a-z0-9]+$/);
+        assert.match(userAgent!, /^excalidraw-cli\/\S+ (node|bun)\/\d+\.\d+\.\d+ [a-z0-9]+-[a-z0-9]+$/);
+        assert.equal(userAgent!.split(" ")[1].split("/")[0], nativeBinary ? "bun" : "node");
       }
     });
   } finally {

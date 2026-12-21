@@ -3,7 +3,7 @@ import { once } from "node:events";
 import chalk from "chalk";
 import { Command } from "commander";
 import { emitOutput } from "../output.js";
-import { packageDirectory, packageJson } from "../package.js";
+import { nativeDownload, packageDirectory, packageJson } from "../package.js";
 import { keyValueTable } from "../tables.js";
 import { detectInstallation, fetchLatestVersion, installCommand, isNewerVersion } from "../update.js";
 
@@ -28,6 +28,7 @@ EXAMPLES
 
 NOTES
   The package manager's output goes to stderr, so stdout carries only the JSON result.
+  Native builds print a download link for your platform when an update is available.
   A CLI run through npx, pnpm dlx or bunx, or installed as a project dependency, isn't updated: the command says what to run instead.
   When a newer version is out, commands run in a terminal say so, at most once a day. Set EXCALIDRAW_NO_UPDATE_NOTIFIER=1 to turn that off. The check uses npm_config_registry if set.
 `,
@@ -50,6 +51,10 @@ NOTES
       }
 
       const installation = detectInstallation();
+
+      if (installation.type === "native") {
+        throw new Error(`To update the native CLI, download ${nativeDownload} or run "npm install -g ${nativeDownload}".`);
+      }
 
       if (installation.type === "temporary") {
         throw new Error(

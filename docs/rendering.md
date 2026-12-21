@@ -27,7 +27,7 @@ node generate-scene.js | excalidraw render - --out - > drawing.png
 excalidraw scenes render <sceneId> --out - | magick png:- -resize 50% preview.png
 ```
 
-Rendering uses a browser that's already installed: Chrome, Edge or Chromium, or Firefox if none of those is. Firefox is slower: a render takes about 5 s instead of under 1 s. The CLI doesn't download a browser. If it can't find yours, pass `--browser-path` or set `EXCALIDRAW_BROWSER_PATH`; a binary named `firefox` is driven as Firefox. The browser runs with a temporary profile, and `scenes render` never passes your API key to it.
+Rendering uses a browser that's already installed: Chrome, Edge or Chromium, or Firefox if none of those is. Firefox is slower: a render takes about 5 s instead of under 1 s. The CLI doesn't download a browser. If it can't find yours, pass `--browser-path` or set `EXCALIDRAW_BROWSER_PATH`; a binary named `firefox` is driven as Firefox. The browser uses a temporary profile. The CLI starts a local HTTP server on `127.0.0.1` with a random port and a private URL to exchange scene data and images with the browser. Allow loopback connections if you run in a restricted environment. The page is reused across frames and the server closes when rendering finishes. `scenes render` never passes your API key to the browser.
 
 | Option | Default | Notes |
 | --- | --- | --- |

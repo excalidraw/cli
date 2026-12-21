@@ -17,7 +17,6 @@ await build({
   format: "esm",
   platform: "node",
   target: "node22",
-  external: ["playwright-core"],
   banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' },
   logLevel: "warning",
 });

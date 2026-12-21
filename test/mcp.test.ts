@@ -4,13 +4,11 @@ import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import test from "node:test";
-import { assertExecError, cliEnv } from "./helpers.ts";
+import { assertExecError, cliCommand, cliEnv } from "./helpers.ts";
 
 const execFileAsync = promisify(execFile);
-const cliPath = fileURLToPath(new URL("../dist/main.js", import.meta.url));
 
 type McpCall = {
   headers: IncomingHttpHeaders;
@@ -151,7 +149,7 @@ async function withMcp(fn: (context: { origin: string; calls: McpCall[] }) => Pr
 }
 
 function runCli(args: string[], origin: string, { env = {}, input }: { env?: NodeJS.ProcessEnv; input?: string } = {}) {
-  const child = execFileAsync(process.execPath, [cliPath, "--api-url", origin, ...args], {
+  const child = execFileAsync(...cliCommand(["--api-url", origin, ...args]), {
     env: cliEnv({ EXCALIDRAW_API_KEY: "test-key", ...env }),
     maxBuffer: 1024 * 1024 * 10,
   });
@@ -308,7 +306,7 @@ test("mcp call saves images to --out, to a temporary file without it, and to std
     await Promise.all([1, 2].map(() => runCli(args, origin, { env: { TMPDIR: directory, TEMP: directory, TMP: directory } })));
     assert.equal((await readdir(directory)).filter((name) => name.startsWith("excalidraw-cli-")).length, 3);
 
-    const piped = await execFileAsync(process.execPath, [cliPath, "--api-url", origin, ...args, "--out", "-"], {
+    const piped = await execFileAsync(...cliCommand(["--api-url", origin, ...args, "--out", "-"]), {
       env: cliEnv({ EXCALIDRAW_API_KEY: "test-key" }),
       encoding: "buffer",
     });

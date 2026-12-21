@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import test from "node:test";
-import { assertExecError, cliEnv, escapeRegExp } from "./helpers.ts";
+import { assertExecError, cliCommand, cliEnv, escapeRegExp } from "./helpers.ts";
 
 const execFileAsync = promisify(execFile);
-const cliPath = fileURLToPath(new URL("../dist/main.js", import.meta.url));
 
 test("help output exposes the command tree", async () => {
   const cases = [
@@ -161,7 +159,7 @@ test("missing API key prints a setup hint", async () => {
 
 async function runCli(args: string[], options: { env?: NodeJS.ProcessEnv } = {}) {
   try {
-    return await execFileAsync(process.execPath, [cliPath, ...args], {
+    return await execFileAsync(...cliCommand(args), {
       env: cliEnv(options.env),
       maxBuffer: 1024 * 1024 * 10,
     });
